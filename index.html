@@ -1,0 +1,3140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教师顶课记录系统</title>
+<script src="vendor/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#fff; --pri:#2f6fed; --pri-d:#1e57c9;
+    --bd:#e4e9f2; --txt:#1f2937; --muted:#6b7280; --ok:#16a34a; --danger:#dc2626;
+    --warn:#b45309;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif;}
+  .wrap{max-width:1380px;margin:0 auto;padding:16px}
+  .top{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:8px 0 14px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;
+        background:linear-gradient(135deg,#2f6fed,#5b9bff);color:#fff;font-weight:700;font-size:18px}
+  h1{font-size:19px;margin:0}
+  .sub{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+  .tabs{display:flex;gap:6px;background:#e9eefa;padding:4px;border-radius:12px;flex-wrap:wrap}
+  .tab{border:0;background:transparent;padding:8px 16px;border-radius:9px;cursor:pointer;
+       font-size:14px;color:#4b5563;font-weight:500}
+  .tab.active{background:#fff;color:var(--pri);box-shadow:0 1px 3px rgba(16,24,40,.10)}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;
+        box-shadow:0 1px 2px rgba(16,24,40,.04);margin-bottom:14px}
+  .card h2{font-size:15px;margin:0 0 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .card h2 .dot{width:6px;height:16px;border-radius:3px;background:var(--pri)}
+  .card h2 .count{font-size:12px;font-weight:500;color:var(--muted)}
+
+  .form-row{
+    display:grid;
+    grid-template-columns:repeat(6, minmax(0,1fr));
+    gap:12px;
+    align-items:end;
+  }
+  .form-row.row-2{
+    grid-template-columns:repeat(4, minmax(0,1.5fr));
+    margin-top:14px;
+  }
+  .form-row.row-3{
+    grid-template-columns:1fr;
+    margin-top:14px;
+  }
+
+  label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:#4b5563;font-weight:500;min-width:0}
+  label.full{grid-column:1/-1}
+  input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--bd);border-radius:9px;
+               font-size:14px;color:var(--txt);background:#fbfcfe;font-family:inherit;outline:none;min-width:0}
+  textarea{resize:vertical;min-height:130px;line-height:1.8}
+  input:focus,select:focus,textarea:focus{border-color:var(--pri);background:#fff;box-shadow:0 0 0 3px rgba(47,111,237,.12)}
+
+  .hintline{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5}
+  .optional{font-weight:400;color:var(--muted);font-size:10.5px}
+
+  .actions{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+  .btn{border:1px solid var(--bd);background:#fff;color:#374151;padding:9px 16px;border-radius:9px;
+       font-size:14px;cursor:pointer;font-family:inherit;font-weight:500}
+  .btn:hover{background:#f5f8ff}
+  .btn.primary{background:var(--pri);border-color:var(--pri);color:#fff}
+  .btn.primary:hover{background:var(--pri-d)}
+  .btn.danger{color:var(--danger);border-color:#f6c9c9}
+  .btn.danger:hover{background:#fff5f5}
+  .btn.sm{padding:6px 11px;font-size:13px;border-radius:8px}
+  .tip{font-size:13px;color:var(--muted)}
+
+  .table-wrap{overflow:auto;border:1px solid var(--bd);border-radius:12px;max-height:62vh;background:#fff}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:9px 11px;border-bottom:1px solid #eef2f8;text-align:left;white-space:nowrap}
+  thead th{background:#f7f9fd;color:#4b5563;font-weight:600;position:sticky;top:0;z-index:1}
+  tbody tr:hover{background:#f8fbff}
+  tbody tr:last-child td{border-bottom:0}
+  .num{font-variant-numeric:tabular-nums;text-align:right}
+
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#eaf1ff;color:var(--pri);
+       font-size:12px;font-weight:600}
+  .tag.gray{background:#f0f2f6;color:#6b7280}
+  .tag.green{background:#e8f7ee;color:var(--ok)}
+  .tag.auto{background:#fef3c7;color:var(--warn)}
+  .tag.manual{background:#e0f2fe;color:#0369a1}
+  .tag.default{background:#dcfce7;color:var(--ok)}
+  .tag.homeroom{background:#fce7f3;color:#be185d}
+  .tag.unspec{background:#f3f4f6;color:#6b7280;font-weight:500}
+  .tag.danger{background:#fee2e2;color:var(--danger)}
+  .tag.dup{background:#fef3c7;color:var(--warn);font-weight:600}
+  .tag.dup-group{background:#e0f2fe;color:#0369a1;font-weight:600}
+
+  tr.dup-group-head td{
+    background:#f8fafc;
+    border-top:2px solid #cbd5e1;
+    font-size:12.5px;
+    color:#475569;
+    padding:8px 11px;
+  }
+  tr.dup-group-head:first-child td{border-top:0}
+  tr.dup-row td{background:#fffdf5}
+  tr.dup-row:hover td{background:#fff9e6}
+
+  .row-actions{display:flex;gap:6px;flex-wrap:wrap}
+  .mini{border:0;background:transparent;color:var(--pri);cursor:pointer;font-size:13px;padding:2px 4px;font-family:inherit}
+  .mini.del{color:var(--danger)}
+  .mini:hover{text-decoration:underline}
+  .empty{padding:40px;text-align:center;color:var(--muted);font-size:14px}
+
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .toolbar input,.toolbar select{width:auto;min-width:150px}
+  .spacer{flex:1}
+  .dup-summary{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:10px 14px;border-radius:10px;font-size:13.5px;
+    background:#fff7ed;border:1px solid #fed7aa;color:#78350f;margin-bottom:12px;
+  }
+  .dup-summary b{color:var(--danger)}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  .stat{background:#f7f9fd;border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
+  .stat .k{font-size:12px;color:var(--muted)}
+  .stat .v{font-size:22px;font-weight:700;color:var(--pri);margin-top:4px;font-variant-numeric:tabular-nums}
+
+  .hidden{display:none!important}
+
+  .fm-wrap{position:relative}
+  .fm-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:#fff;
+           border:1px solid var(--bd);border-radius:10px;box-shadow:0 8px 24px rgba(16,24,40,.12);
+           max-height:210px;overflow:auto;padding:4px;display:none}
+  .fm-list.show{display:block}
+  .fm-item{padding:8px 10px;border-radius:7px;font-size:14px;cursor:pointer;display:flex;
+           justify-content:space-between;gap:8px;align-items:center}
+  .fm-item:hover,.fm-item.active{background:#eef4ff;color:var(--pri)}
+  .fm-item .match{color:var(--pri);font-weight:700}
+  .fm-item .meta{font-size:11.5px;color:var(--muted);flex-shrink:0}
+  .fm-item .meta.primary{color:var(--ok);font-weight:600}
+  .fm-item .meta.same{color:var(--pri);font-weight:600}
+  .fm-empty{padding:10px;font-size:13px;color:var(--muted);text-align:center}
+
+  .switch-row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#f7f9fd;
+              border:1px solid var(--bd);border-radius:10px;font-size:13.5px}
+  .switch-row input[type="checkbox"]{width:auto;transform:scale(1.15);margin:0}
+
+  .modal-mask{position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:center;
+              justify-content:center;z-index:100;padding:16px}
+  .modal{background:#fff;border-radius:14px;max-width:900px;width:100%;max-height:88vh;display:flex;flex-direction:column;
+         box-shadow:0 20px 50px rgba(16,24,40,.25)}
+  .modal-head{padding:16px 18px;border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .modal-head h3{margin:0;font-size:16px}
+  .modal-body{padding:16px 18px;overflow:auto}
+  .modal-foot{padding:14px 18px;border-top:1px solid var(--bd);display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+  .preview-meta{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:#374151}
+  .preview-meta b{color:var(--pri)}
+  .preview-table{font-size:12.5px}
+  .preview-table th,.preview-table td{padding:6px 9px}
+  .sync-box{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 14px;margin:12px 0 0;font-size:13px;line-height:1.9}
+  .sync-box b{color:var(--warn)}
+  .backup-box{background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px 16px;
+              margin:12px 0 0;font-size:13.5px;line-height:2}
+  .backup-box b{color:var(--danger)}
+  .backup-list{margin:8px 0 0;padding-left:20px;color:#374151}
+  .backup-list li{margin:3px 0}
+
+  #toast{position:fixed;left:50%;bottom:32px;transform:translate(-50%,20px);background:#1f2937;color:#fff;
+         padding:10px 20px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:999}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media(max-width:1100px){
+    .form-row{grid-template-columns:repeat(3, minmax(0,1fr))}
+    .form-row.row-2{grid-template-columns:repeat(2, minmax(0,1.5fr))}
+  }
+  @media(max-width:700px){
+    .form-row{grid-template-columns:repeat(2, minmax(0,1fr))}
+    .form-row.row-2{grid-template-columns:1fr}
+    .tab{padding:7px 11px;font-size:13px}
+    h1{font-size:17px}
+  }
+
+  /* ===== 登录 / 口令 / 同步状态 ===== */
+  .sync-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+  .sync-state .bulb{width:7px;height:7px;border-radius:50%;background:#cbd5e1;flex:0 0 auto}
+  .sync-state.ok .bulb{background:#16a34a}
+  .sync-state.busy .bulb{background:#f59e0b;animation:pulse 1s infinite}
+  .sync-state.err .bulb{background:#dc2626}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+  #authMask{position:fixed;inset:0;background:linear-gradient(160deg,#eef3fe,#f7f9fd 60%,#eef3fe);
+            display:grid;place-items:center;z-index:2000;padding:20px}
+  #authMask.hidden{display:none!important}
+  .auth-card{width:100%;max-width:390px;background:#fff;border:1px solid var(--bd);border-radius:18px;
+             padding:28px 26px;box-shadow:0 18px 48px rgba(16,24,40,.12)}
+  .auth-card .logo{width:46px;height:46px;margin:0 auto 14px}
+  .auth-card h2{font-size:17px;margin:0 0 6px;text-align:center}
+  .auth-card p.desc{font-size:12.5px;color:var(--muted);text-align:center;margin:0 0 18px;line-height:1.6}
+  .auth-card input{margin-bottom:10px}
+  .auth-card .btn{width:100%;justify-content:center;padding:11px 16px}
+  .auth-msg{font-size:12.5px;color:var(--danger);min-height:18px;margin:2px 0 8px}
+  .auth-foot{font-size:11.5px;color:var(--muted);text-align:center;margin-top:14px;line-height:1.6}
+
+  .recover-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fffbeb;border:1px solid #fde68a;
+               color:#92400e;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:14px}
+  .recover-bar.hidden{display:none!important}
+  .recover-bar .spacer{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo">顶</div>
+      <div>
+        <h1>教师顶课记录系统</h1>
+        <p class="sub" id="termHint">未设置学期开始日期</p>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+      <span class="sync-state" id="syncState" title="云端同步状态"><span class="bulb"></span><span id="syncText">未连接</span></span>
+      <nav class="tabs">
+      <button class="tab active" data-tab="entry">录入</button>
+      <button class="tab" data-tab="list">明细</button>
+      <button class="tab" data-tab="summary">汇总</button>
+      <button class="tab" data-tab="setting">设置</button>
+    </nav>
+    </div>
+  </header>
+
+  <div class="recover-bar hidden" id="recoverBar">
+    <span id="recoverText">本浏览器缓存中有 N 条记录，云端为空。</span>
+    <span class="spacer"></span>
+    <button class="btn sm primary" id="recoverUpload">上传到云端</button>
+    <button class="btn sm" id="recoverIgnore">忽略</button>
+  </div>
+
+  <section id="panel-entry">
+    <form id="form" class="card" autocomplete="off" novalidate>
+      <h2><span class="dot"></span><span id="formTitle">新增顶课记录</span></h2>
+
+      <div class="form-row">
+        <label>日期
+          <input type="date" id="f-date">
+        </label>
+        <label>周次
+          <input type="number" id="f-week" min="1" max="60" step="1" placeholder="第几周">
+        </label>
+        <label>周几
+          <select id="f-weekday">
+            <option value="">—</option>
+            <option value="1">周一</option>
+            <option value="2">周二</option>
+            <option value="3">周三</option>
+            <option value="4">周四</option>
+            <option value="5">周五</option>
+            <option value="6">周六</option>
+            <option value="0">周日</option>
+          </select>
+        </label>
+        <label>班主任天数
+          <input type="number" id="f-homeroomDays" min="0" step="0.5" value="0">
+        </label>
+        <label>节次
+          <input id="f-period" placeholder="如 3 / 5-6">
+        </label>
+        <label>节数
+          <input type="number" id="f-count" min="0" step="1" value="1">
+        </label>
+      </div>
+
+      <div class="form-row row-2">
+        <label>顶课人
+          <div class="fm-wrap">
+            <input id="f-coverBy" placeholder="输入姓名">
+            <div class="fm-list" id="fm-coverBy"></div>
+          </div>
+        </label>
+
+        <label>被顶课人 <span class="optional" id="coveredHint"></span>
+          <div class="fm-wrap">
+            <input id="f-covered" placeholder="输入姓名">
+            <div class="fm-list" id="fm-covered"></div>
+          </div>
+        </label>
+
+        <label>顶课科目
+          <select id="f-subject"></select>
+        </label>
+
+        <label>顶课班级
+          <select id="f-class"></select>
+        </label>
+      </div>
+
+      <div class="form-row row-3">
+        <label>备注
+          <input id="f-note" placeholder="选填，如：连堂 / 临时代课 / 外出培训">
+        </label>
+      </div>
+
+      <div class="hintline" id="dateHint">修改周次或周几会自动更新日期</div>
+
+      <div class="actions">
+        <button type="submit" class="btn primary" id="btn-save">保存记录</button>
+        <button type="button" class="btn hidden" id="btn-cancel">取消编辑</button>
+        <span class="tip" id="formTip">科目、班级可留空（存为“未指定”）</span>
+      </div>
+    </form>
+
+    <div class="card">
+      <h2><span class="dot"></span>最近 5 条记录 <span class="optional">（按录入时间）</span></h2>
+      <div class="table-wrap" style="max-height:none">
+        <table>
+          <thead>
+            <tr>
+              <th>周次</th><th>日期</th><th>周几</th><th>节次</th><th class="num">节数</th>
+              <th>顶课人</th><th>科目</th><th>班级</th><th>被顶课人</th>
+              <th class="num">班主任天数</th><th>备注</th>
+            </tr>
+          </thead>
+          <tbody id="recentBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-list" class="hidden">
+    <div class="card">
+      <div class="toolbar">
+        <select id="filter-week"><option value="">全部周次</option></select>
+        <select id="filter-class"><option value="">全部班级</option></select>
+        <input id="filter-kw" placeholder="搜索顶课人 / 科目 / 班级 / 备注">
+        <div class="spacer"></div>
+        <button class="btn" id="btn-toggle-dup">显示重复</button>
+        <button class="btn" id="btn-export-detail">导出 CSV</button>
+      </div>
+
+      <div class="dup-summary hidden" id="dupSummary"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>周次</th><th>日期</th><th>周几</th><th>节次</th><th class="num">节数</th>
+              <th>顶课人</th><th>科目</th><th>班级</th><th>被顶课人</th>
+              <th class="num">班主任天数</th><th>备注</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="listBody"></tbody>
+        </table>
+      </div>
+      <div class="tip" id="listTip" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <section id="panel-summary" class="hidden">
+    <div class="card">
+      <div class="toolbar">
+        <select id="sum-week"><option value="">全部周次</option></select>
+        <select id="sum-class"><option value="">全部班级</option></select>
+        <div class="spacer"></div>
+        <button class="btn" id="btn-export-sum">导出汇总 CSV</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>周次</th><th>顶课人</th><th>顶课科目</th><th>顶课班级</th><th>被顶课人</th>
+              <th class="num">合计节数</th><th class="num">班主任天数</th>
+            </tr>
+          </thead>
+          <tbody id="sumBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-setting" class="hidden">
+    <div class="card">
+      <h2><span class="dot"></span>学期设置</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px">
+        <label>学期开始日期（第一周的周一）
+          <input type="date" id="s-term">
+        </label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-save-term">保存设置</button>
+        <span class="tip">设置后，周次与日期才能双向换算；不设置时按自然周</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span class="dot"></span>任课关系
+        <span class="count" id="assignCount">0 条</span>
+        <span class="tag manual">手动</span>
+        <span class="tag auto">自动</span>
+        <span class="tag homeroom">早读</span>
+      </h2>
+      <div class="toolbar">
+        <input id="assign-filter" placeholder="搜索班级 / 科目 / 教师" style="min-width:180px">
+        <select id="assign-source">
+          <option value="">全部来源</option>
+          <option value="manual">仅手动</option>
+          <option value="auto">仅自动</option>
+          <option value="morning">仅早读</option>
+        </select>
+        <div class="spacer"></div>
+        <button class="btn sm primary" id="btn-import-assign">导入任课表（Excel/CSV）</button>
+        <input type="file" id="file-assign" accept=".xlsx,.xls,.csv" class="hidden">
+        <button class="btn sm" id="btn-gen-morning">生成早读关系</button>
+        <button class="btn sm" id="btn-gen-assign">从历史记录生成</button>
+        <button class="btn sm danger" id="btn-clear-auto">清除全部自动项</button>
+      </div>
+      <div class="switch-row" style="margin-bottom:12px">
+        <input type="checkbox" id="auto-morning">
+        <label for="auto-morning" style="font-weight:500;cursor:pointer">
+          导入任课表后，自动为每个班级生成“早读”科目（任课教师取该班语文、数学、英语老师）
+        </label>
+      </div>
+      <div class="table-wrap" style="max-height:44vh">
+        <table>
+          <thead>
+            <tr>
+              <th>班级</th><th>科目</th><th>任课教师</th><th>来源</th><th>默认</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="assignBody"></tbody>
+        </table>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:14px">
+        <label class="full" style="grid-column:1/-1">批量添加（每行：班级 | 科目 | 教师 | 可选“默认”）
+          <textarea id="s-assign" spellcheck="false" style="min-height:110px"
+            placeholder="一（1）班 | 语文 | 张老师&#10;一（1）班 | 语文 | 王老师 | 默认&#10;一（1）班 | 数学 | 李老师"></textarea>
+        </label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-add-assign">批量添加（手动）</button>
+        <span class="tip">手动项优先于自动项；同班同科有“默认”时，联动优先取默认</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="dot"></span>班级预设</h2>
+      <div style="display:grid;grid-template-columns:1fr;gap:12px">
+        <label>每行一个班级（默认：一至三年级各 5 个班，四至六年级各 6 个班）
+          <textarea id="s-classes" spellcheck="false"></textarea>
+        </label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-save-classes">保存班级预设</button>
+        <button class="btn" id="btn-reset-classes">恢复默认（小学 1-6 年级）</button>
+        <span class="tip">当前共 <b id="classCount">0</b> 个预设班级</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="dot"></span>科目预设</h2>
+      <div style="display:grid;grid-template-columns:1fr;gap:12px">
+        <label>每行一个科目，录入时下拉提示
+          <textarea id="s-subjects" spellcheck="false" style="min-height:110px"></textarea>
+        </label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-save-subjects">保存科目预设</button>
+        <button class="btn" id="btn-reset-subjects">恢复默认科目</button>
+        <span class="tip">当前共 <b id="subjectCount">0</b> 个预设科目</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="dot"></span>教师姓名预设</h2>
+      <div style="display:grid;grid-template-columns:1fr;gap:12px">
+        <label>每行一个教师姓名，录入顶课人/被顶课人时自动模糊匹配
+          <textarea id="s-teachers" spellcheck="false" style="min-height:150px"></textarea>
+        </label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-save-teachers">保存教师预设</button>
+        <button class="btn" id="btn-fill-teachers">从历史记录补充</button>
+        <span class="tip">当前共 <b id="teacherCount">0</b> 位预设教师</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="dot"></span>数据管理</h2>
+      <div class="actions">
+        <button class="btn" id="btn-backup">导出 JSON 备份</button>
+        <button class="btn" id="btn-import">导入 JSON 备份（整体覆盖）</button>
+        <input type="file" id="file-import" accept=".json" class="hidden">
+        <button class="btn danger" id="btn-clear">清空全部记录</button>
+      </div>
+      <div class="actions">
+        <button class="btn" id="btn-change-pw">修改访问口令</button>
+        <button class="btn" id="btn-logout">退出登录</button>
+      </div>
+      <p class="tip" style="margin:12px 0 0" id="storageTip">
+        数据保存在云端服务器，手机、电脑输入同一口令即可看到同一份记录；本机浏览器同时留有一份缓存，断网也能查看。<br>
+        <b>导入 JSON 备份会清空当前全部数据，用备份整体替换</b>，请先导出当前数据再做恢复。
+      </p>
+    </div>
+  </section>
+</div>
+
+<div class="modal-mask hidden" id="previewMask">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>导入预览</h3>
+      <button class="btn sm" id="previewClose">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="preview-meta" id="previewMeta"></div>
+      <div class="table-wrap" style="max-height:38vh">
+        <table class="preview-table">
+          <thead><tr><th>班级</th><th>科目</th><th>任课教师</th><th>默认</th></tr></thead>
+          <tbody id="previewBody"></tbody>
+        </table>
+      </div>
+      <div class="sync-box" id="previewSync"></div>
+      <p class="tip" style="margin-top:10px">
+        确认后，<b>班级预设、科目预设、教师姓名预设将以本次导入表为准整体替换</b>。
+        任课关系为增量合并，已存在的“班级+科目+教师”会跳过。
+      </p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="previewCancel">取消</button>
+      <button class="btn primary" id="previewConfirm">确认导入</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask hidden" id="backupMask">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-head">
+      <h3>恢复 JSON 备份（整体覆盖）</h3>
+      <button class="btn sm" id="backupClose">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="preview-meta" id="backupMeta"></div>
+      <div class="backup-box">
+        <b>此操作将清空当前全部数据，并用备份整体替换，不可撤销。</b>
+        <ul class="backup-list" id="backupList"></ul>
+      </div>
+      <p class="tip" style="margin-top:12px">
+        建议在导入前先点“导出 JSON 备份”，保留当前数据。确认恢复后，当前记录、任课关系、预设和学期设置都会被备份中的内容覆盖。
+      </p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="backupCancel">取消</button>
+      <button class="btn danger" id="backupConfirm">确认覆盖恢复</button>
+    </div>
+  </div>
+</div>
+
+<div id="authMask" class="hidden">
+  <div class="auth-card">
+    <div class="logo">顶</div>
+    <h2 id="authTitle">教师顶课记录系统</h2>
+    <p class="desc" id="authDesc">请输入访问口令</p>
+    <input type="password" id="authInput" placeholder="访问口令" autocomplete="current-password" enterkeyhint="go">
+    <div class="auth-msg" id="authMsg"></div>
+    <button class="btn primary" id="authSubmit">进入系统</button>
+    <p class="auth-foot" id="authFoot">口令用于保护这份记录不被他人随意查看。手机和电脑用同一个口令即可看到同一份数据。</p>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const STORE_KEY = 'dingke_records_v18';
+  const SET_KEY   = 'dingke_settings_v18';
+  const WEEKDAY_CN = ['周日','周一','周二','周三','周四','周五','周六'];
+  const DEFAULT_SUBJECTS = [
+    '语文','数学','英语','音乐','体育与健康','美术','道德与法治',
+    '信息科技','书法','综合实践活动','班团队会','地方课程','校本课程',
+    '科学','劳动','阅读','早读'
+  ];
+  const MORNING_SUBJECT = '早读';
+  const MORNING_SOURCE_SUBJECTS = ['语文','数学','英语'];
+  const UNSPEC_SUBJECT = '未指定科目';
+  const UNSPEC_CLASS = '未指定班级';
+
+  let records = [];
+  let settings = {
+    termStart: '',
+    presetClasses: [],
+    presetSubjects: [],
+    presetTeachers: [],
+    teachingAssignments: [],
+    autoMorning: true
+  };
+  let editingId = null;
+  let coveredAutoFilled = false;
+  let pendingImport = null;
+  let pendingBackup = null;
+
+  let lockedSubjects = [];
+  let lockedClasses = [];
+  let prevCoveredValue = '';
+
+  let dupMode = false;
+
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g,
+      c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const pad = n => String(n).padStart(2, '0');
+
+  function defaultClasses() {
+    const grades = ['一','二','三','四','五','六'];
+    const out = [];
+    grades.forEach((g, i) => {
+      const n = i < 3 ? 5 : 6;
+      for (let k = 1; k <= n; k++) out.push(g + '（' + k + '）班');
+    });
+    return out;
+  }
+
+  /* ================= 存储后端配置 =================
+     CLOUD 有值 → 走 Supabase（公网可访问、多设备同步，推荐）
+     CLOUD 留空 → 自动尝试内置 Node 接口（server.js），再退到纯本地
+     这两个值本身是公开标识，可以放在前端源码里；不要放 service_role / sb_secret_ 开头的密钥。 */
+  const CLOUD = {
+    url: 'https://aydmwglaiphxtqvbsiqb.supabase.co',
+    key: 'sb_publishable_ITWbi4JhqK7C7cIFu7rWwQ_2eVSBeKM'
+  };
+
+  const MIRROR_KEY = 'dingke_mirror_v1';
+  const SESSION_KEY = 'dingke_session_v1';
+  const LASTSPACE_KEY = 'dingke_lastspace_v1';
+  const SESSION_DAYS = 30;
+
+  let backend = (CLOUD.url && CLOUD.key) ? 'supabase' : 'node';
+  let space = '';              // 由口令派生出的数据空间 ID（口令本身不落盘、不上传）
+  let cloudRev = 0;
+  let saveTimer = null;
+  let inflightSave = false;
+  let dirtyAgain = false;
+  let saveRetries = 0;
+  let pendingRecover = null;
+  let authMode = 'login';
+  let booted = false;
+  let apiOk = false;
+
+  function normalizeRecords(list) {
+    const arr = Array.isArray(list) ? list.filter(r => r && typeof r === 'object') : [];
+    arr.forEach((r, i) => {
+      if (r.cls == null) r.cls = '';
+      if (r.homeroomDays == null) r.homeroomDays = 0;
+      if (r.count == null) r.count = 0;
+      if (r.createdAt == null) r.createdAt = i;
+    });
+    return arr;
+  }
+
+  function normalizeSettings(raw) {
+    raw = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const s = {
+      termStart: raw.termStart || '',
+      presetClasses: Array.isArray(raw.presetClasses) && raw.presetClasses.length
+        ? raw.presetClasses : defaultClasses(),
+      presetSubjects: Array.isArray(raw.presetSubjects) && raw.presetSubjects.length
+        ? raw.presetSubjects : DEFAULT_SUBJECTS.slice(),
+      presetTeachers: Array.isArray(raw.presetTeachers) ? raw.presetTeachers : [],
+      teachingAssignments: Array.isArray(raw.teachingAssignments) ? raw.teachingAssignments : [],
+      autoMorning: raw.autoMorning !== false
+    };
+    s.teachingAssignments.forEach(a => {
+      if (!a.source) a.source = 'manual';
+      if (a.primary == null) a.primary = false;
+    });
+    return s;
+  }
+
+  function hydrate(state, rev) {
+    records = normalizeRecords(state && state.records);
+    settings = normalizeSettings(state && state.settings);
+    cloudRev = typeof rev === 'number' ? rev : 0;
+  }
+
+  function readMirror() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MIRROR_KEY) || 'null');
+      if (raw && Array.isArray(raw.records)) return raw;
+    } catch (e) {}
+    try {
+      const old = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+      const oldSet = JSON.parse(localStorage.getItem(SET_KEY) || '{}');
+      if (Array.isArray(old) && (old.length || Object.keys(oldSet || {}).length)) {
+        return { records: old, settings: oldSet, at: 0 };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function writeMirror() {
+    try {
+      localStorage.setItem(MIRROR_KEY, JSON.stringify({ records, settings, at: Date.now() }));
+      localStorage.setItem(STORE_KEY, JSON.stringify(records));
+      localStorage.setItem(SET_KEY, JSON.stringify(settings));
+    } catch (e) {}
+  }
+
+  function clockText(ts) {
+    const d = new Date(ts || Date.now());
+    return pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function setSync(kind, text) {
+    const el = $('#syncState');
+    if (!el) return;
+    el.className = 'sync-state' + (kind ? ' ' + kind : '');
+    el.title = text;
+    const t = $('#syncText');
+    if (t) t.textContent = text;
+  }
+
+  async function api(path, options) {
+    const res = await fetch(path, Object.assign({
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' }
+    }, options || {}));
+    let body = null;
+    try { body = await res.json(); } catch (e) { body = null; }
+    return { status: res.status, body: body || {} };
+  }
+
+  /* ---------- Supabase 适配 ---------- */
+
+  async function sbRpc(fn, args) {
+    const res = await fetch(CLOUD.url + '/rest/v1/rpc/' + fn, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': CLOUD.key,
+        'Authorization': 'Bearer ' + CLOUD.key
+      },
+      body: JSON.stringify(args)
+    });
+    let body = null;
+    try { body = await res.json(); } catch (e) { body = null; }
+    return { status: res.status, body: body || {} };
+  }
+
+  // 口令 → 数据空间 ID。同一口令在任何设备上算出同一个 ID，因此不需要额外的同步码。
+  async function deriveSpaceId(pw) {
+    if (!window.crypto || !crypto.subtle) {
+      throw new Error('insecure');
+    }
+    const enc = new TextEncoder();
+    const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({
+      name: 'PBKDF2',
+      salt: enc.encode('dingke|space|v1|' + CLOUD.url),
+      iterations: 150000,
+      hash: 'SHA-256'
+    }, base, 256);
+    return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function readSession() {
+    try {
+      const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      if (s && s.space && s.exp > Date.now()) return s;
+    } catch (e) {}
+    return null;
+  }
+
+  function saveSession(sp) {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ space: sp, exp: Date.now() + SESSION_DAYS * 86400000 }));
+      localStorage.setItem(LASTSPACE_KEY, sp);
+    } catch (e) {}
+  }
+
+  function clearSession() {
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  }
+
+  /* ---------- 读取 ---------- */
+
+  // 返回 'ok' | 'login' | 'setup' | 'auth'
+  async function loadData() {
+    const mirror = readMirror();
+    if (backend === 'supabase') return loadSupabase(mirror);
+
+    let r;
+    try {
+      r = await api('/api/state');
+    } catch (e) {
+      if (mirror) {
+        hydrate(mirror, 0);
+        setSync('err', '离线·本地缓存');
+        return 'ok';
+      }
+      setSync('err', '网络不可用');
+      return 'ok';
+    }
+    if (r.body.needsSetup) { apiOk = true; return 'setup'; }
+    if (r.status === 401 || r.status === 428) { apiOk = true; return 'login'; }
+    if (r.status !== 200) {
+      apiOk = false;
+      setSync(r.status === 404 ? '' : 'err', r.status === 404 ? '本地存储模式' : '云端读取失败·本地缓存');
+      if (mirror) {
+        hydrate(mirror, 0);
+        return 'ok';
+      }
+      return 'ok';
+    }
+    hydrate(r.body, r.body.rev);
+    apiOk = true;
+    const cloudEmpty = !cloudRev && !(r.body.records || []).length;
+    if (cloudEmpty && mirror && (mirror.records || []).length) {
+      pendingRecover = mirror;
+      showRecover(mirror.records.length);
+      setSync('busy', '云端为空，待确认');
+    } else {
+      writeMirror();
+      setSync('ok', '已同步 ' + clockText(r.body.updatedAt || Date.now()));
+    }
+    return 'ok';
+  }
+
+  async function loadSupabase(mirror) {
+    const sess = readSession();
+    if (!sess) { apiOk = true; return 'auth'; }
+    space = sess.space;
+    setSync('busy', '读取中…');
+
+    let r;
+    try {
+      r = await sbRpc('dingke_get', { p_space: space });
+    } catch (e) {
+      if (mirror) {
+        hydrate(mirror, 0);
+        setSync('err', '离线·本地缓存');
+        return 'ok';
+      }
+      setSync('err', '网络不可用');
+      return 'ok';
+    }
+    if (r.status === 401 || r.status === 403) {
+      setSync('err', '密钥无效，请检查配置');
+      return 'ok';
+    }
+    if (r.status !== 200) {
+      const msg = (r.body && (r.body.message || r.body.hint)) || '';
+      setSync('err', '云端读取失败');
+      if (/function|does not exist|schema/i.test(msg)) {
+        setSync('err', '数据表未创建');
+      }
+      if (mirror) hydrate(mirror, 0);
+      return 'ok';
+    }
+
+    if (!r.body.found) {
+      // 空间为空：可能是首次使用，也可能是口令输错（已由输入环节拦截确认）
+      hydrate({ records: [], settings: {} }, 0);
+      apiOk = true;
+      if (mirror && (mirror.records || []).length) {
+        pendingRecover = mirror;
+        showRecover(mirror.records.length);
+        setSync('busy', '云端为空，待确认');
+      } else {
+        writeMirror();
+        setSync('ok', '已连接云端');
+      }
+      return 'ok';
+    }
+
+    hydrate(r.body.payload || {}, r.body.rev);
+    apiOk = true;
+    writeMirror();
+    setSync('ok', '已同步 ' + clockText(r.body.updatedAt || Date.now()));
+    return 'ok';
+  }
+
+  function showRecover(count) {
+    const bar = $('#recoverBar');
+    if (!bar) return;
+    $('#recoverText').textContent = '本浏览器缓存中有 ' + count + ' 条记录，云端还是空的';
+    bar.classList.remove('hidden');
+  }
+
+  function hideRecover() {
+    const bar = $('#recoverBar');
+    if (bar) bar.classList.add('hidden');
+  }
+
+  function saveData() {
+    writeMirror();        // 本地先落地，断网也不丢
+    scheduleSave();
+  }
+
+  function scheduleSave() {
+    setSync('busy', '同步中…');
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { saveTimer = null; flushSave(); }, 400);
+  }
+
+  function mergeStates(server) {
+    const byId = new Map();
+    (Array.isArray(server.records) ? server.records : []).forEach(r => {
+      if (r && r.id != null) byId.set(r.id, r);
+    });
+    records.forEach(r => { if (r && r.id != null) byId.set(r.id, r); }); // 本机刚改的优先
+    return {
+      records: Array.from(byId.values()),
+      settings: settings
+    };
+  }
+
+  async function flushSave() {
+    if (inflightSave) { dirtyAgain = true; return; }
+    inflightSave = true;
+    try {
+      const retry = (backend === 'supabase') ? await flushSupabase() : await flushNode();
+      if (retry) {
+        saveRetries += 1;
+        if (saveRetries > 3) {
+          saveRetries = 0;
+          setSync('err', '同步冲突，请刷新页面');
+        } else {
+          dirtyAgain = true;
+        }
+      } else {
+        saveRetries = 0;
+      }
+    } catch (e) {
+      setSync('err', '网络异常·已存本地');
+    } finally {
+      inflightSave = false;
+    }
+    if (dirtyAgain) { dirtyAgain = false; flushSave(); }
+  }
+
+  async function flushSupabase() {
+    const r = await sbRpc('dingke_put', {
+      p_space: space,
+      p_payload: { records: records, settings: settings },
+      p_base_rev: cloudRev
+    });
+    if (r.status === 200 && r.body.ok) {
+      cloudRev = r.body.rev;
+      setSync('ok', '已同步 ' + clockText());
+      return false;
+    }
+    if (r.status === 200 && r.body.conflict) {
+      const merged = mergeStates(r.body.payload || {});
+      records = normalizeRecords(merged.records);
+      cloudRev = r.body.rev;
+      writeMirror();
+      renderAll();
+      setSync('busy', '已合并其他设备改动');
+      return true;
+    }
+    if (r.status === 401 || r.status === 403) {
+      setSync('err', '密钥无效');
+      return false;
+    }
+    const msg = (r.body && (r.body.message || r.body.hint || r.body.details)) || '';
+    if (/function|schema|does not exist|could not find/i.test(String(msg))) {
+      setSync('err', '数据表未创建');
+      return false;
+    }
+    setSync('err', '保存失败');
+    return false;
+  }
+
+  async function flushNode() {
+    const r = await api('/api/state', {
+      method: 'POST',
+      body: JSON.stringify({ records, settings, baseRev: cloudRev })
+    });
+    if (r.status === 200) {
+      cloudRev = r.body.rev;
+      setSync('ok', '已同步 ' + clockText(r.body.updatedAt || Date.now()));
+      return false;
+    }
+    if (r.status === 409) {
+      const merged = mergeStates(r.body);
+      records = normalizeRecords(merged.records);
+      cloudRev = r.body.rev;
+      writeMirror();
+      renderAll();
+      setSync('busy', '已合并其他设备改动');
+      return true;
+    }
+    if (r.status === 401) { setSync('err', '登录已过期'); showAuth('login'); return false; }
+    if (r.status === 429) { setSync('err', '操作过于频繁'); return false; }
+    setSync('err', '保存失败');
+    return false;
+  }
+
+  function toISO(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+
+  function isoWeekNo(d) {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dayNum = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    return Math.ceil(((t - yearStart) / 86400000 + 1) / 7);
+  }
+
+  function termMonday() {
+    if (!settings.termStart) return null;
+    const s = new Date(settings.termStart + 'T00:00:00');
+    if (isNaN(s)) return null;
+    const m = new Date(s);
+    m.setDate(s.getDate() - ((s.getDay() + 6) % 7));
+    return m;
+  }
+
+  function getWeekNo(dateStr) {
+    if (!dateStr) return null;
+    const d = new Date(dateStr + 'T00:00:00');
+    if (isNaN(d)) return null;
+    const tm = termMonday();
+    if (!tm) return isoWeekNo(d);
+    const days = Math.floor((d - tm) / 86400000);
+    const w = Math.floor(days / 7) + 1;
+    return w >= 1 ? w : null;
+  }
+
+  function weekAndWeekdayToDate(week, wd) {
+    if (!week || wd == null || wd === '') return null;
+    const tm = termMonday();
+    if (!tm) return null;
+    const monday = new Date(tm);
+    monday.setDate(tm.getDate() + (Number(week) - 1) * 7);
+    const off = (Number(wd) + 6) % 7;
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + off);
+    return d;
+  }
+
+  function weekdayName(dateStr) {
+    if (!dateStr) return '';
+    const d = new Date(dateStr + 'T00:00:00');
+    return isNaN(d) ? '' : WEEKDAY_CN[d.getDay()];
+  }
+  function weekdayIndex(dateStr) {
+    if (!dateStr) return '';
+    const d = new Date(dateStr + 'T00:00:00');
+    return isNaN(d) ? '' : d.getDay();
+  }
+
+  function autoCount(text) {
+    const t = String(text || '').trim();
+    if (!t) return 0;
+    const m = t.match(/^(\d+)\s*[-~—到至]\s*(\d+)$/);
+    if (m) return Math.abs(Number(m[2]) - Number(m[1])) + 1;
+    const nums = t.match(/\d+/g);
+    return nums ? nums.length : 0;
+  }
+
+  function classIndex(name) {
+    const i = (settings.presetClasses || []).indexOf(name);
+    return i === -1 ? 9999 : i;
+  }
+  function sortClasses(arr) {
+    return arr.slice().sort((a, b) => classIndex(a) - classIndex(b) || a.localeCompare(b, 'zh'));
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  /* ====== 重复指纹（不含备注） ====== */
+  function recordFingerprint(r) {
+    return [
+      r.date || '',
+      r.week ?? '',
+      r.period || '',
+      r.coverBy || '',
+      r.covered || '',
+      r.subject || '',
+      r.cls || ''
+    ].join('\u0001');
+  }
+
+  function findDuplicateGroups(list) {
+    const map = new Map();
+    list.forEach(r => {
+      const fp = recordFingerprint(r);
+      if (!map.has(fp)) map.set(fp, []);
+      map.get(fp).push(r);
+    });
+    const groups = [];
+    let dupTotal = 0;
+    map.forEach((arr, fp) => {
+      if (arr.length > 1) {
+        groups.push({ fp, list: arr });
+        dupTotal += arr.length;
+      }
+    });
+    groups.sort((a, b) => {
+      const ra = a.list[0], rb = b.list[0];
+      const da = ra.date || '9999-99-99';
+      const db = rb.date || '9999-99-99';
+      if (da !== db) return da < db ? -1 : 1;
+      return String(ra.period).localeCompare(String(rb.period), 'zh', { numeric: true });
+    });
+    groups.forEach(g => {
+      g.list.sort((a, b) => {
+        const da = a.date || '9999-99-99';
+        const db = b.date || '9999-99-99';
+        if (da !== db) return da < db ? -1 : 1;
+        return String(a.period).localeCompare(String(b.period), 'zh', { numeric: true });
+      });
+    });
+    return { groups, dupTotal };
+  }
+
+  /* ====== 日期与周次 ====== */
+  function dateToWeekFields() {
+    const v = $('#f-date').value;
+    if (!v) {
+      $('#f-weekday').value = '';
+      $('#f-week').value = '';
+      $('#dateHint').textContent = '修改周次或周几会自动更新日期';
+      return;
+    }
+    const w = getWeekNo(v);
+    $('#f-week').value = w || '';
+    $('#f-weekday').value = String(weekdayIndex(v));
+    $('#dateHint').textContent = settings.termStart
+      ? '当前：第 ' + (w || '?') + ' 周 ' + weekdayName(v) + '，可修改上方周次/周几反向推算'
+      : '未设置学期开始日期，修改周次/周几无法反推日期（请到设置页填写）';
+  }
+
+  function weekFieldsToDate() {
+    const week = Number($('#f-week').value);
+    const wd = $('#f-weekday').value;
+
+    if (wd === '') {
+      $('#f-date').value = '';
+      $('#dateHint').textContent = week
+        ? '周几为空：日期留空，周次保留为第 ' + week + ' 周'
+        : '周几为空：日期留空，请填写周次';
+      return;
+    }
+    if (!week) { $('#dateHint').textContent = '请填写周次以推算日期'; return; }
+    if (!settings.termStart) {
+      $('#dateHint').textContent = '未设置学期开始日期，无法反向推算日期，请先到“设置”页填写学期开始日期';
+      return;
+    }
+    const d = weekAndWeekdayToDate(week, wd);
+    if (!d) return;
+    $('#f-date').value = toISO(d);
+    $('#dateHint').textContent = '已推算：第 ' + week + ' 周 ' + WEEKDAY_CN[Number(wd)] + ' → ' + toISO(d);
+  }
+
+  /* ====== 模糊匹配 ====== */
+  function fuzzyScore(name, q) {
+    if (!q) return 1;
+    const n = name.toLowerCase(), k = q.toLowerCase();
+    if (n === k) return 1000;
+    if (n.startsWith(k)) return 800 - n.length;
+    const i = n.indexOf(k);
+    if (i > -1) return 600 - i * 5 - n.length;
+    let p = 0, hit = 0;
+    for (const ch of k) {
+      const idx = n.indexOf(ch, p);
+      if (idx === -1) return -1;
+      p = idx + 1; hit++;
+    }
+    return hit === k.length ? 200 - n.length : -1;
+  }
+
+  function setupFuzzy(inputId, listId, getCandidates, onChoose, opts) {
+    opts = opts || {};
+    const input = document.getElementById(inputId);
+    const list = document.getElementById(listId);
+    let activeIdx = -1;
+    let items = [];
+
+    function close() { list.classList.remove('show'); list.innerHTML = ''; activeIdx = -1; items = []; }
+
+    function render(kw) {
+      const cands = getCandidates();
+      const scored = [];
+      cands.forEach(c => {
+        const name = typeof c === 'string' ? c : (c && c.name ? c.name : '');
+        const meta = typeof c === 'string' ? '' : (c && c.meta ? c.meta : '');
+        const metaCls = typeof c === 'string' ? '' : (c && c.metaCls ? c.metaCls : '');
+        if (!name) return;
+        const s = fuzzyScore(name, kw);
+        if (s >= 0) scored.push({ name, meta, metaCls, score: s });
+      });
+      scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'zh'));
+      items = scored.slice(0, 12);
+
+      if (!items.length) {
+        list.innerHTML = '<div class="fm-empty">' + (cands.length ? '无匹配姓名' : '暂无候选') + '</div>';
+        list.classList.add('show');
+        activeIdx = -1;
+        return;
+      }
+
+      list.innerHTML = items.map((it, i) => {
+        let html = esc(it.name);
+        if (kw) {
+          const idx = it.name.toLowerCase().indexOf(kw.toLowerCase());
+          if (idx > -1) {
+            html = esc(it.name.slice(0, idx))
+                 + '<span class="match">' + esc(it.name.slice(idx, idx + kw.length)) + '</span>'
+                 + esc(it.name.slice(idx + kw.length));
+          }
+        }
+        const metaHtml = it.meta
+          ? '<span class="meta ' + esc(it.metaCls || '') + '">' + esc(it.meta) + '</span>'
+          : '';
+        return '<div class="fm-item' + (i === activeIdx ? ' active' : '') + '" data-i="' + i + '">'
+             + '<span>' + html + '</span>' + metaHtml + '</div>';
+      }).join('');
+      list.classList.add('show');
+    }
+
+    function choose(i) {
+      if (i < 0 || i >= items.length) return;
+      input.value = items[i].name;
+      close();
+      input.dispatchEvent(new Event('change'));
+      if (onChoose) onChoose(items[i].name);
+    }
+
+    input.addEventListener('input', () => render(input.value.trim()));
+    input.addEventListener('focus', () => {
+      if (opts.focusAllWhenMultiple && opts.focusAllWhenMultiple()) {
+        render('');
+      } else {
+        render(input.value.trim());
+      }
+    });
+    input.addEventListener('keydown', e => {
+      if (!list.classList.contains('show')) {
+        if (e.key === 'ArrowDown') {
+          if (opts.focusAllWhenMultiple && opts.focusAllWhenMultiple()) render('');
+          else render(input.value.trim());
+          e.preventDefault();
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown') { activeIdx = Math.min(activeIdx + 1, items.length - 1); render(input.value.trim()); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { activeIdx = Math.max(activeIdx - 1, 0); render(input.value.trim()); e.preventDefault(); }
+      else if (e.key === 'Enter') {
+        if (activeIdx > -1) { choose(activeIdx); e.preventDefault(); }
+        else if (items.length === 1) { choose(0); e.preventDefault(); }
+        else close();
+      }
+      else if (e.key === 'Escape') { close(); }
+    });
+    list.addEventListener('mousedown', e => {
+      const it = e.target.closest('.fm-item');
+      if (it) { choose(Number(it.dataset.i)); e.preventDefault(); }
+    });
+    input.addEventListener('blur', () => setTimeout(close, 120));
+    document.addEventListener('click', e => {
+      if (!input.parentElement.contains(e.target)) close();
+    });
+  }
+
+  /* ====== 任课关系查询 ====== */
+  function findAssignments(cls, subject) {
+    const c = String(cls || '').trim();
+    const s = String(subject || '').trim();
+    if (!c || !s) return [];
+    return settings.teachingAssignments.filter(a => a.cls === c && a.subject === s);
+  }
+
+  function sortAssignments(list) {
+    return list.slice().sort((a, b) => {
+      const sa = (a.source === 'manual' ? 0 : 1);
+      const sb = (b.source === 'manual' ? 0 : 1);
+      if (sa !== sb) return sa - sb;
+      if (a.primary !== b.primary) return a.primary ? -1 : 1;
+      return String(a.teacher).localeCompare(String(b.teacher), 'zh');
+    });
+  }
+
+  function findSubjectsByTeacher(teacher) {
+    const t = String(teacher || '').trim();
+    if (!t) return [];
+    const set = new Set();
+    settings.teachingAssignments.forEach(a => {
+      if (String(a.teacher).trim() === t && a.subject && a.subject !== UNSPEC_SUBJECT) {
+        set.add(a.subject);
+      }
+    });
+    return [...set];
+  }
+
+  function findClassesByTeacher(teacher) {
+    const t = String(teacher || '').trim();
+    if (!t) return [];
+    const set = new Set();
+    settings.teachingAssignments.forEach(a => {
+      if (String(a.teacher).trim() === t && a.cls && a.cls !== UNSPEC_CLASS) {
+        set.add(a.cls);
+      }
+    });
+    return sortClasses([...set]);
+  }
+
+  function findClassesByTeacherSubject(teacher, subject) {
+    const t = String(teacher || '').trim();
+    const s = String(subject || '').trim();
+    if (!t || !s) return [];
+    const set = new Set();
+    settings.teachingAssignments.forEach(a => {
+      if (String(a.teacher).trim() === t
+          && String(a.subject).trim() === s
+          && a.cls && a.cls !== UNSPEC_CLASS) {
+        set.add(a.cls);
+      }
+    });
+    return sortClasses([...set]);
+  }
+
+  function isKnownTeacher(name) {
+    if (!name) return false;
+    if ((settings.presetTeachers || []).includes(name)) return true;
+    if (settings.teachingAssignments.some(a => a.teacher === name)) return true;
+    return records.some(r => r.coverBy === name || r.covered === name);
+  }
+
+  /* ====== 被顶课人候选 ====== */
+  function getCoveredCandidates(subject, cls) {
+    const matched = findAssignments(cls, subject);
+    if (matched.length) {
+      return sortAssignments(matched).map(a => ({ name: a.teacher, primary: a.primary }));
+    }
+    return [];
+  }
+
+  function coveredCandidates() {
+    const subject = ($('#f-subject').value || '').trim();
+    const cls = ($('#f-class').value || '').trim();
+    const linked = getCoveredCandidates(subject, cls);
+    const linkedNames = linked.map(x => x.name);
+
+    const linkedObjs = linked.map(x => ({
+      name: x.name,
+      meta: x.primary ? '默认' : '同科',
+      metaCls: x.primary ? 'primary' : 'same'
+    }));
+
+    const all = new Set(settings.presetTeachers || []);
+    records.forEach(r => {
+      if (r.coverBy) all.add(r.coverBy);
+      if (r.covered) all.add(r.covered);
+    });
+
+    const rest = [...all].filter(n => !linkedNames.includes(n)).sort((a, b) => a.localeCompare(b, 'zh'));
+    return linkedObjs.concat(rest.map(n => ({ name: n, meta: '', metaCls: '' })));
+  }
+
+  function updateCoveredHint() {
+    const hint = $('#coveredHint');
+    const subject = ($('#f-subject').value || '').trim();
+    const cls = ($('#f-class').value || '').trim();
+    if (!subject || !cls) { hint.textContent = ''; return; }
+
+    const cands = getCoveredCandidates(subject, cls);
+    const currentVal = ($('#f-covered').value || '').trim();
+
+    if (coveredAutoFilled && cands.length > 0) {
+      const others = cands.map(x => x.name).filter(n => n !== currentVal);
+      if (others.length) {
+        hint.innerHTML = '<span class="tag auto">已自动填充</span>' +
+          '<span class="tag gray" style="margin-left:6px">同科还有：' + others.map(esc).join('、') + '</span>';
+      } else {
+        hint.innerHTML = '<span class="tag auto">已自动填充</span>';
+      }
+    } else {
+      hint.textContent = '';
+    }
+  }
+
+  function autoFillCovered() {
+    const subject = ($('#f-subject').value || '').trim();
+    const cls = ($('#f-class').value || '').trim();
+    const input = $('#f-covered');
+
+    if (!subject || !cls) { updateCoveredHint(); return; }
+    if (input.value.trim() && !coveredAutoFilled) { updateCoveredHint(); return; }
+
+    const cands = getCoveredCandidates(subject, cls);
+    if (!cands.length) {
+      if (coveredAutoFilled) { input.value = ''; coveredAutoFilled = false; }
+      updateCoveredHint();
+      return;
+    }
+
+    const top = cands[0];
+    if (!input.value.trim() || coveredAutoFilled) {
+      input.value = top.name;
+      coveredAutoFilled = true;
+      prevCoveredValue = top.name;
+      updateCoveredHint();
+      const others = cands.slice(1).map(x => x.name);
+      if (others.length) {
+        toast('已自动填充：' + top.name + '（同科还有：' + others.join('、') + '）');
+      } else {
+        toast('已自动填充被顶课人：' + top.name);
+      }
+    }
+  }
+
+  /* ====== 锁定与 select 选项重建 ====== */
+  function recalcLocks() {
+    const covered = ($('#f-covered').value || '').trim();
+    const subject = ($('#f-subject').value || '').trim();
+
+    if (!covered) {
+      lockedSubjects = [];
+      lockedClasses = [];
+      return;
+    }
+    lockedSubjects = findSubjectsByTeacher(covered);
+    if (subject) {
+      lockedClasses = findClassesByTeacherSubject(covered, subject);
+    } else {
+      lockedClasses = findClassesByTeacher(covered);
+    }
+  }
+
+  function subjectOptions() {
+    const covered = ($('#f-covered').value || '').trim();
+    if (!covered) {
+      return (settings.presetSubjects || []).filter(s => s !== UNSPEC_SUBJECT);
+    }
+    const list = findSubjectsByTeacher(covered);
+    if (list.length) return list;
+    return (settings.presetSubjects || []).filter(s => s !== UNSPEC_SUBJECT);
+  }
+
+  function classOptions() {
+    const covered = ($('#f-covered').value || '').trim();
+    const subject = ($('#f-subject').value || '').trim();
+
+    if (!covered) {
+      return (settings.presetClasses || []).filter(c => c !== UNSPEC_CLASS);
+    }
+
+    let list;
+    if (subject) {
+      list = findClassesByTeacherSubject(covered, subject);
+    } else {
+      list = findClassesByTeacher(covered);
+    }
+
+    if (list.length) return list;
+    return (settings.presetClasses || []).filter(c => c !== UNSPEC_CLASS);
+  }
+
+  function rebuildSelect(selectEl, options, currentValue) {
+    const keep = currentValue && options.includes(currentValue) ? currentValue : '';
+    let html = '<option value="">（未指定）</option>';
+    options.forEach(v => {
+      html += '<option value="' + esc(v) + '"' + (v === keep ? ' selected' : '') + '>'
+            + esc(v) + '</option>';
+    });
+    selectEl.innerHTML = html;
+    return keep;
+  }
+
+  function renderSubjectClassSelects() {
+    const subjSel = $('#f-subject');
+    const clsSel = $('#f-class');
+
+    const subjCur = subjSel.value;
+    const clsCur = clsSel.value;
+
+    const subjOpts = subjectOptions();
+    rebuildSelect(subjSel, subjOpts, subjCur);
+
+    const clsOpts = classOptions();
+    rebuildSelect(clsSel, clsOpts, clsCur);
+
+    const covered = ($('#f-covered').value || '').trim();
+    subjSel.title = covered
+      ? (subjOpts.length ? '该教师任教 ' + subjOpts.length + ' 个科目' : '任课表中未找到该教师')
+      : '全部科目';
+    clsSel.title = covered
+      ? (clsOpts.length ? '对应 ' + clsOpts.length + ' 个班级' : '任课表中未找到对应班级')
+      : '全部班级';
+  }
+
+  function onCoveredConfirmedChanged() {
+    const covered = ($('#f-covered').value || '').trim();
+    if (covered === prevCoveredValue) return;
+    if (covered && !isKnownTeacher(covered)) return;
+
+    const oldCovered = prevCoveredValue;
+    prevCoveredValue = covered;
+
+    const curSubject = ($('#f-subject').value || '').trim();
+    const curClass = ($('#f-class').value || '').trim();
+
+    let sameGroup = false;
+    if (oldCovered && covered && curSubject && curClass) {
+      const group = getCoveredCandidates(curSubject, curClass).map(x => x.name);
+      if (group.includes(oldCovered) && group.includes(covered)) {
+        sameGroup = true;
+      }
+    }
+
+    if (sameGroup) {
+      coveredAutoFilled = false;
+      updateCoveredHint();
+      recalcLocks();
+      renderSubjectClassSelects();
+      return;
+    }
+
+    $('#f-subject').value = '';
+    $('#f-class').value = '';
+    coveredAutoFilled = false;
+    updateCoveredHint();
+
+    recalcLocks();
+    renderSubjectClassSelects();
+
+    if (covered && lockedSubjects.length === 1) {
+      $('#f-subject').value = lockedSubjects[0];
+      toast('已根据被顶课人自动填充科目：' + lockedSubjects[0]);
+      lockedClasses = findClassesByTeacherSubject(covered, lockedSubjects[0]);
+      renderSubjectClassSelects();
+    }
+
+    if (covered && lockedClasses.length === 1 && !$('#f-class').value) {
+      $('#f-class').value = lockedClasses[0];
+      toast('已自动填充班级：' + lockedClasses[0]);
+    }
+  }
+
+  function onSubjectChanged() {
+    const covered = ($('#f-covered').value || '').trim();
+    const subject = ($('#f-subject').value || '').trim();
+
+    if (covered && subject) {
+      lockedClasses = findClassesByTeacherSubject(covered, subject);
+    } else if (covered) {
+      lockedClasses = findClassesByTeacher(covered);
+    } else {
+      lockedClasses = [];
+    }
+
+    renderSubjectClassSelects();
+
+    if (covered && subject && !$('#f-class').value && lockedClasses.length === 1) {
+      $('#f-class').value = lockedClasses[0];
+      toast('已根据被顶课人和科目自动填充班级：' + lockedClasses[0]);
+    }
+
+    autoFillCovered();
+  }
+
+  function upsertAssignment(cls, subject, teacher) {
+    const c = String(cls || '').trim();
+    const s = String(subject || '').trim();
+    const t = String(teacher || '').trim();
+    if (!c || !s || !t) return;
+    if (c === UNSPEC_CLASS || s === UNSPEC_SUBJECT) return;
+
+    const list = settings.teachingAssignments;
+    const existed = list.find(a => a.cls === c && a.subject === s && a.teacher === t);
+    if (existed) return;
+
+    const hasPrimary = list.some(a => a.cls === c && a.subject === s && a.primary);
+    list.push({
+      cls: c, subject: s, teacher: t,
+      primary: hasPrimary ? false : true,
+      source: 'auto'
+    });
+  }
+
+  function teacherCandidates() {
+    const set = new Set(settings.presetTeachers || []);
+    records.forEach(r => {
+      if (r.coverBy) set.add(r.coverBy);
+      if (r.covered) set.add(r.covered);
+    });
+    return [...set].filter(Boolean);
+  }
+
+  function resetForm() {
+    editingId = null;
+    coveredAutoFilled = false;
+    lockedSubjects = [];
+    lockedClasses = [];
+    prevCoveredValue = '';
+    $('#f-period').value = '';
+    $('#f-count').value = 1;
+    $('#f-homeroomDays').value = 0;
+    $('#f-coverBy').value = '';
+    $('#f-covered').value = '';
+    $('#f-subject').value = '';
+    $('#f-class').value = '';
+    $('#f-note').value = '';
+    $('#coveredHint').textContent = '';
+    $('#formTitle').textContent = '新增顶课记录';
+    $('#btn-save').textContent = '保存记录';
+    $('#btn-cancel').classList.add('hidden');
+    $('#formTip').textContent = '科目、班级可留空（存为“未指定”）';
+    dateToWeekFields();
+    renderSubjectClassSelects();
+  }
+
+  function resetFormAfterSave() {
+    editingId = null;
+    coveredAutoFilled = false;
+    lockedSubjects = [];
+    lockedClasses = [];
+    prevCoveredValue = '';
+
+    const keepClass = $('#f-class').value;
+
+    $('#f-covered').value = '';
+    $('#f-subject').value = '';
+    $('#f-period').value = '';
+    $('#f-count').value = 1;
+    $('#f-homeroomDays').value = 0;
+    $('#f-note').value = '';
+    $('#coveredHint').textContent = '';
+
+    $('#formTitle').textContent = '新增顶课记录';
+    $('#btn-save').textContent = '保存记录';
+    $('#btn-cancel').classList.add('hidden');
+    $('#formTip').textContent = '科目、班级可留空（存为“未指定”）';
+
+    const clsSel = $('#f-class');
+    clsSel.value = keepClass;
+    renderSubjectClassSelects();
+
+    if (keepClass && !clsSel.value) {
+      const hasOpt = [...clsSel.options].some(o => o.value === keepClass);
+      if (hasOpt) clsSel.value = keepClass;
+    }
+  }
+
+  function handleSubmit(e) {
+    if (e) e.preventDefault();
+
+    const date = ($('#f-date').value || '').trim();
+    const period = ($('#f-period').value || '').trim();
+
+    let count = Number($('#f-count').value);
+    if (!isFinite(count)) count = 1;
+    count = Math.round(count);
+    if (count < 0) count = 0;
+
+    let homeroomDays = Number($('#f-homeroomDays').value);
+    if (isNaN(homeroomDays) || homeroomDays < 0) homeroomDays = 0;
+
+    const coverBy = ($('#f-coverBy').value || '').trim();
+    const covered = ($('#f-covered').value || '').trim();
+    const rawSubject = ($('#f-subject').value || '').trim();
+    const rawClass = ($('#f-class').value || '').trim();
+    const note = ($('#f-note').value || '').trim();
+
+    const subject = rawSubject || UNSPEC_SUBJECT;
+    const cls = rawClass || UNSPEC_CLASS;
+
+    let week = Number($('#f-week').value);
+    if (!week && date) week = getWeekNo(date);
+    if (!week) week = null;
+
+    const wd = $('#f-weekday').value;
+
+    let finalDate = date;
+    if (wd === '') finalDate = '';
+    if (!finalDate && wd !== '' && week && settings.termStart) {
+      const d = weekAndWeekdayToDate(week, wd);
+      if (d) finalDate = toISO(d);
+    }
+
+    if (!coverBy) { toast('请填写顶课人'); return; }
+    if (!covered) { toast('请填写被顶课人'); return; }
+    if (!week && !finalDate) { toast('请至少填写周次或日期'); return; }
+
+    const warns = [];
+    if (rawSubject) {
+      const subjLock = findSubjectsByTeacher(covered);
+      if (subjLock.length && !subjLock.includes(rawSubject)) {
+        warns.push('「' + covered + '」的任教科目中不包含「' + rawSubject + '」');
+      }
+    }
+    if (rawClass) {
+      const clsLock = rawSubject
+        ? findClassesByTeacherSubject(covered, rawSubject)
+        : findClassesByTeacher(covered);
+      if (clsLock.length && !clsLock.includes(rawClass)) {
+        warns.push('「' + covered + '」任教的「' + (rawSubject || '该科目') + '」班级中不包含「' + rawClass + '」');
+      }
+    }
+
+    const emptyHints = [];
+    if (!rawSubject) emptyHints.push('顶课科目');
+    if (!rawClass) emptyHints.push('顶课班级');
+    if (emptyHints.length) {
+      if (!confirm(emptyHints.join('、') + '为空，将保存为“未指定”，无法参与联动和按班统计。\n确定保存吗？')) return;
+    }
+
+    if (warns.length) {
+      if (!confirm(warns.join('\n') + '\n\n仍要保存吗？')) return;
+    }
+
+    const candidate = {
+      date: finalDate || '',
+      week: week || null,
+      period: period || '',
+      coverBy,
+      covered,
+      subject,
+      cls
+    };
+    if (!editingId) {
+      const fp = recordFingerprint(candidate);
+      const sameList = records.filter(r => recordFingerprint(r) === fp);
+      if (sameList.length) {
+        const lines = sameList.slice(0, 3).map(r =>
+          (r.date || '无日期') + ' 第' + (r.period || '?') + '节 ' + r.coverBy + ' 顶 ' + r.covered
+        ).join('\n');
+        if (!confirm('检测到已有 ' + sameList.length + ' 条相同记录（日期/节次/顶课人/被顶课人/科目/班级均相同）：\n\n' +
+                     lines + (sameList.length > 3 ? '\n…' : '') +
+                     '\n\n仍要保存吗？')) return;
+      }
+    }
+
+    const wasEditing = !!editingId;
+
+    let createdAt = Date.now();
+    if (editingId) {
+      const old = records.find(r => r.id === editingId);
+      if (old && old.createdAt != null) createdAt = old.createdAt;
+    }
+
+    const rec = {
+      id: editingId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
+      date: finalDate || '',
+      week: week || null,
+      weekday: finalDate ? weekdayName(finalDate) : '',
+      period: period || '',
+      count: count,
+      coverBy, subject, cls, covered,
+      homeroomDays: homeroomDays,
+      note,
+      createdAt: createdAt
+    };
+
+    if (editingId) {
+      const i = records.findIndex(r => r.id === editingId);
+      if (i > -1) records[i] = rec;
+      toast('记录已更新');
+    } else {
+      records.push(rec);
+      toast('记录已保存');
+    }
+
+    upsertAssignment(cls, subject, covered);
+
+    saveData();
+    renderAll();
+
+    if (wasEditing) {
+      resetForm();
+    } else {
+      resetFormAfterSave();
+    }
+  }
+
+  function startEdit(id) {
+    const r = records.find(x => x.id === id);
+    if (!r) return;
+    editingId = id;
+    coveredAutoFilled = false;
+
+    $('#f-date').value = r.date || '';
+    $('#f-period').value = r.period || '';
+    $('#f-count').value = (r.count == null ? 1 : Math.max(0, Math.round(Number(r.count) || 0)));
+    $('#f-homeroomDays').value = (r.homeroomDays == null ? 0 : r.homeroomDays);
+    $('#f-coverBy').value = r.coverBy;
+    $('#f-covered').value = r.covered;
+    $('#f-note').value = r.note || '';
+    $('#coveredHint').textContent = '';
+    $('#formTitle').textContent = '编辑顶课记录';
+    $('#btn-save').textContent = '更新记录';
+    $('#btn-cancel').classList.remove('hidden');
+    $('#formTip').textContent = '正在编辑：' + (r.date || '无日期');
+
+    $('#f-week').value = r.week != null ? r.week : '';
+    if (r.weekday) {
+      const map = {'周一':1,'周二':2,'周三':3,'周四':4,'周五':5,'周六':6,'周日':0};
+      $('#f-weekday').value = map[r.weekday] != null ? String(map[r.weekday]) : '';
+    } else {
+      $('#f-weekday').value = '';
+    }
+    $('#dateHint').textContent = r.date ? ('当前日期：' + r.date) : '日期为空（周几缺省）';
+
+    prevCoveredValue = r.covered;
+    recalcLocks();
+
+    renderSubjectClassSelects();
+    const realSubject = (r.subject === UNSPEC_SUBJECT ? '' : (r.subject || ''));
+    const realClass = (r.cls === UNSPEC_CLASS ? '' : (r.cls || ''));
+    $('#f-subject').value = realSubject;
+    recalcLocks();
+    renderSubjectClassSelects();
+    $('#f-class').value = realClass;
+
+    switchTab('entry');
+    $('#f-period').focus();
+  }
+
+  function removeRecord(id) {
+    const r = records.find(x => x.id === id);
+    if (!r) return;
+    if (!confirm('确定删除这条记录吗？\n\n' + (r.date || '无日期') + ' ' + (r.weekday || '') +
+                 (r.period ? ' 第' + r.period + '节' : '') + '\n' +
+                 r.cls + ' ' + r.subject + '\n' + r.coverBy + ' 顶 ' + r.covered +
+                 '\n\n（任课关系不会被删除）')) return;
+    records = records.filter(x => x.id !== id);
+    saveData();
+    renderAll();
+    toast('已删除');
+  }
+
+  function sortedRecords() {
+    return records.slice().sort((a, b) => {
+      const da = a.date || '9999-99-99';
+      const db = b.date || '9999-99-99';
+      if (da !== db) return da < db ? -1 : 1;
+      return String(a.period).localeCompare(String(b.period), 'zh', { numeric: true });
+    });
+  }
+
+  function recentByCreatedAt(n) {
+    return records.slice()
+      .sort((a, b) => {
+        const ca = Number(a.createdAt) || 0;
+        const cb = Number(b.createdAt) || 0;
+        return cb - ca;
+      })
+      .slice(0, n);
+  }
+
+  function renderWeekFilters() {
+    const weeks = [...new Set(records.map(r => r.week).filter(w => w != null))].sort((a, b) => a - b);
+    const opts = weeks.map(w => '<option value="' + w + '">第' + w + '周</option>').join('');
+    const fw = $('#filter-week'), sw = $('#sum-week');
+    const v1 = fw.value, v2 = sw.value;
+    fw.innerHTML = '<option value="">全部周次</option>' + opts;
+    sw.innerHTML = '<option value="">全部周次</option>' + opts;
+    fw.value = v1; sw.value = v2;
+
+    const used = sortClasses([...new Set(records.map(r => r.cls).filter(Boolean))]);
+    const cOpts = used.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    const fc = $('#filter-class'), sc = $('#sum-class');
+    const c1 = fc.value, c2 = sc.value;
+    fc.innerHTML = '<option value="">全部班级</option>' + cOpts;
+    sc.innerHTML = '<option value="">全部班级</option>' + cOpts;
+    fc.value = c1; sc.value = c2;
+  }
+
+  function subjectCell(s) {
+    if (s === UNSPEC_SUBJECT) return '<span class="tag unspec">未指定</span>';
+    return esc(s);
+  }
+  function classCell(c) {
+    if (c === UNSPEC_CLASS) return '<span class="tag unspec">未指定</span>';
+    return c ? '<span class="tag green">' + esc(c) + '</span>' : '<span class="tag gray">—</span>';
+  }
+
+  function rowHtml(r, withAction, extraClass) {
+    const hd = Number(r.homeroomDays) || 0;
+    return '<tr' + (extraClass ? ' class="' + extraClass + '"' : '') + '>' +
+      '<td>' + (r.week != null ? '<span class="tag">第' + r.week + '周</span>' : '<span class="tag gray">—</span>') + '</td>' +
+      '<td>' + (r.date ? esc(r.date) : '<span class="tag gray">—</span>') + '</td>' +
+      '<td>' + (r.weekday ? esc(r.weekday) : '<span class="tag gray">—</span>') + '</td>' +
+      '<td>' + (r.period ? esc(r.period) : '<span class="tag gray">—</span>') + '</td>' +
+      '<td class="num">' + esc(r.count) + '</td>' +
+      '<td>' + esc(r.coverBy) + '</td>' +
+      '<td>' + subjectCell(r.subject) + '</td>' +
+      '<td>' + classCell(r.cls) + '</td>' +
+      '<td>' + esc(r.covered) + '</td>' +
+      '<td class="num">' + (hd > 0 ? '<span class="tag homeroom">' + hd + '</span>' : '<span class="tag gray">—</span>') + '</td>' +
+      '<td>' + esc(r.note || '') + '</td>' +
+      (withAction ? '<td><div class="row-actions">' +
+          '<button class="mini" data-edit="' + r.id + '">编辑</button>' +
+          '<button class="mini del" data-del="' + r.id + '">删除</button>' +
+        '</div></td>' : '') +
+    '</tr>';
+  }
+
+  function renderList() {
+    const week = $('#filter-week').value;
+    const cls = $('#filter-class').value;
+    const kw = $('#filter-kw').value.trim();
+
+    let list = sortedRecords();
+    if (week) list = list.filter(r => String(r.week) === week);
+    if (cls) list = list.filter(r => r.cls === cls);
+    // ★ 姓名只匹配顶课人，不再匹配被顶课人；科目/班级/备注/日期仍可搜
+    if (kw) list = list.filter(r =>
+      (r.coverBy + r.subject + (r.cls || '') + (r.note || '') + (r.date || '')).includes(kw));
+
+    const body = $('#listBody');
+    const summary = $('#dupSummary');
+
+    if (dupMode) {
+      const { groups, dupTotal } = findDuplicateGroups(list);
+      $('#btn-toggle-dup').textContent = '退出重复视图';
+      $('#btn-toggle-dup').classList.add('primary');
+
+      if (!groups.length) {
+        summary.classList.remove('hidden');
+        summary.innerHTML = '当前筛选范围内<b>没有重复记录</b>。';
+        body.innerHTML = '<tr><td colspan="12"><div class="empty">没有重复记录</div></td></tr>';
+        $('#listTip').textContent = '共 0 组重复';
+        return;
+      }
+
+      summary.classList.remove('hidden');
+      summary.innerHTML =
+        '共发现 <b>' + groups.length + '</b> 组重复，涉及 <b>' + dupTotal + '</b> 条记录' +
+        '（指纹：日期 + 节次 + 顶课人 + 被顶课人 + 科目 + 班级，不含备注）';
+
+      let html = '';
+      groups.forEach((g, gi) => {
+        const first = g.list[0];
+        html += '<tr class="dup-group-head"><td colspan="12">' +
+          '<span class="tag dup-group">组 ' + (gi + 1) + '</span> ' +
+          esc(first.date || '无日期') + ' · 第' + esc(first.period || '?') + '节 · ' +
+          esc(first.coverBy) + ' 顶 ' + esc(first.covered) + ' · ' +
+          esc(first.subject) + ' · ' + esc(first.cls) +
+          ' <span class="tag dup">重复 ' + g.list.length + ' 条</span>' +
+          '</td></tr>';
+        g.list.forEach(r => {
+          html += rowHtml(r, true, 'dup-row');
+        });
+      });
+      body.innerHTML = html;
+      $('#listTip').textContent = '共 ' + groups.length + ' 组重复，涉及 ' + dupTotal + ' 条记录';
+      return;
+    }
+
+    $('#btn-toggle-dup').textContent = '显示重复';
+    $('#btn-toggle-dup').classList.remove('primary');
+    summary.classList.add('hidden');
+    summary.innerHTML = '';
+
+    body.innerHTML = list.length
+      ? list.map(r => rowHtml(r, true)).join('')
+      : '<tr><td colspan="12"><div class="empty">暂无记录</div></td></tr>';
+
+    const total = list.reduce((s, r) => s + (Number(r.count) || 0), 0);
+    const hdTotal = list.reduce((s, r) => s + (Number(r.homeroomDays) || 0), 0);
+    $('#listTip').textContent =
+      '共 ' + list.length + ' 条记录，合计 ' + total + ' 节' +
+      (hdTotal > 0 ? '，班主任顶课合计 ' + hdTotal + ' 天' : '');
+
+    const recent = recentByCreatedAt(5);
+    $('#recentBody').innerHTML = recent.length
+      ? recent.map(r => rowHtml(r, false)).join('')
+      : '<tr><td colspan="11"><div class="empty">还没有记录，先在上方录入吧</div></td></tr>';
+  }
+
+  function buildSummary(list) {
+    const map = new Map();
+    list.forEach(r => {
+      const k = [r.week ?? '', r.coverBy, r.subject, r.cls || '', r.covered].join('\u0001');
+      if (!map.has(k)) map.set(k, {
+        week: r.week, coverBy: r.coverBy, subject: r.subject, cls: r.cls || '', covered: r.covered,
+        count: 0, homeroomDays: 0
+      });
+      const it = map.get(k);
+      it.count += Number(r.count) || 0;
+      it.homeroomDays += Number(r.homeroomDays) || 0;
+    });
+    return [...map.values()].sort((a, b) =>
+      (a.week ?? 9999) - (b.week ?? 9999) ||
+      a.coverBy.localeCompare(b.coverBy, 'zh') ||
+      a.covered.localeCompare(b.covered, 'zh') ||
+      classIndex(a.cls) - classIndex(b.cls) ||
+      a.cls.localeCompare(b.cls, 'zh'));
+  }
+
+  function renderSummary() {
+    const week = $('#sum-week').value;
+    const cls = $('#sum-class').value;
+    let list = records;
+    if (week) list = list.filter(r => String(r.week) === week);
+    if (cls) list = list.filter(r => r.cls === cls);
+
+    const rows = buildSummary(list);
+
+    $('#sumBody').innerHTML = rows.length
+      ? rows.map(r => '<tr>' +
+          '<td>' + (r.week != null ? '<span class="tag">第' + r.week + '周</span>' : '<span class="tag gray">—</span>') + '</td>' +
+          '<td>' + esc(r.coverBy) + '</td>' +
+          '<td>' + subjectCell(r.subject) + '</td>' +
+          '<td>' + classCell(r.cls) + '</td>' +
+          '<td>' + esc(r.covered) + '</td>' +
+          '<td class="num"><b>' + r.count + '</b></td>' +
+          '<td class="num">' + (r.homeroomDays > 0 ? '<span class="tag homeroom">' + r.homeroomDays + '</span>' : '—') + '</td>' +
+        '</tr>').join('')
+      : '<tr><td colspan="7"><div class="empty">暂无数据</div></td></tr>';
+
+    const totalCount = list.reduce((s, r) => s + (Number(r.count) || 0), 0);
+    const totalHD = list.reduce((s, r) => s + (Number(r.homeroomDays) || 0), 0);
+    const teacherMap = new Map();
+    const hdMap = new Map();
+    list.forEach(r => {
+      teacherMap.set(r.coverBy, (teacherMap.get(r.coverBy) || 0) + (Number(r.count) || 0));
+      hdMap.set(r.coverBy, (hdMap.get(r.coverBy) || 0) + (Number(r.homeroomDays) || 0));
+    });
+    const top = [...teacherMap.entries()].sort((a, b) => b[1] - a[1])[0];
+    const topHD = [...hdMap.entries()].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1])[0];
+    const classSet = new Set(list.map(r => r.cls).filter(c => c && c !== UNSPEC_CLASS));
+    const unspecCount = list.filter(r => r.subject === UNSPEC_SUBJECT || r.cls === UNSPEC_CLASS).length;
+
+    $('#stats').innerHTML =
+      '<div class="stat"><div class="k">记录条数</div><div class="v">' + list.length + '</div></div>' +
+      '<div class="stat"><div class="k">顶课总节数</div><div class="v">' + totalCount + '</div></div>' +
+      '<div class="stat"><div class="k">班主任顶课总天数</div><div class="v">' + totalHD + '</div></div>' +
+      '<div class="stat"><div class="k">涉及班级数</div><div class="v">' + classSet.size + '</div></div>' +
+      '<div class="stat"><div class="k">信息不完整记录</div><div class="v" style="color:' + (unspecCount ? 'var(--warn)' : 'var(--pri)') + '">' + unspecCount + '</div></div>' +
+      '<div class="stat"><div class="k">顶课最多</div><div class="v" style="font-size:15px">' +
+        (top ? esc(top[0]) + ' · ' + top[1] + '节' : '—') + '</div></div>' +
+      '<div class="stat"><div class="k">顶班主任最多</div><div class="v" style="font-size:15px">' +
+        (topHD ? esc(topHD[0]) + ' · ' + topHD[1] + '天' : '—') + '</div></div>';
+  }
+
+  function renderTermHint() {
+    $('#termHint').textContent = settings.termStart
+      ? '学期开始：' + settings.termStart + '（周次与日期可双向换算）'
+      : '未设置学期开始日期，周次按自然周计算（无法反推日期）';
+  }
+
+  function renderAssignments() {
+    const kw = ($('#assign-filter').value || '').trim();
+    const src = $('#assign-source').value;
+
+    let list = settings.teachingAssignments.slice();
+    if (kw) list = list.filter(a => (a.cls + a.subject + a.teacher).includes(kw));
+    if (src === 'morning') list = list.filter(a => a.subject === MORNING_SUBJECT);
+    else if (src) list = list.filter(a => a.source === src && a.subject !== MORNING_SUBJECT);
+
+    list = sortAssignments(list).sort((a, b) =>
+      classIndex(a.cls) - classIndex(b.cls) ||
+      a.subject.localeCompare(b.subject, 'zh') ||
+      (a.source === 'manual' ? 0 : 1) - (b.source === 'manual' ? 0 : 1) ||
+      (a.primary === b.primary ? 0 : a.primary ? -1 : 1) ||
+      a.teacher.localeCompare(b.teacher, 'zh'));
+
+    $('#assignCount').textContent = settings.teachingAssignments.length + ' 条';
+
+    $('#assignBody').innerHTML = list.length
+      ? list.map(a => {
+          const idx = settings.teachingAssignments.indexOf(a);
+          const isMorning = a.subject === MORNING_SUBJECT;
+          return '<tr>' +
+            '<td>' + esc(a.cls) + '</td>' +
+            '<td>' + (isMorning
+              ? '<span class="tag homeroom">' + esc(a.subject) + '</span>'
+              : esc(a.subject)) + '</td>' +
+            '<td>' + esc(a.teacher) + '</td>' +
+            '<td>' + (a.source === 'manual'
+              ? '<span class="tag manual">手动</span>'
+              : '<span class="tag auto">自动</span>') + '</td>' +
+            '<td>' + (a.primary ? '<span class="tag default">默认</span>' : '—') + '</td>' +
+            '<td><div class="row-actions">' +
+              (a.primary ? '' : '<button class="mini" data-set-default="' + idx + '">设为默认</button>') +
+              '<button class="mini" data-toggle-source="' + idx + '">转' + (a.source === 'manual' ? '自动' : '手动') + '</button>' +
+              '<button class="mini del" data-del-assign="' + idx + '">删除</button>' +
+            '</div></td>' +
+          '</tr>';
+        }).join('')
+      : '<tr><td colspan="6"><div class="empty">暂无任课关系</div></td></tr>';
+  }
+
+  function renderSettingPanels() {
+    $('#s-term').value = settings.termStart || '';
+    $('#s-classes').value = (settings.presetClasses || []).join('\n');
+    $('#classCount').textContent = (settings.presetClasses || []).length;
+    $('#s-subjects').value = (settings.presetSubjects || []).join('\n');
+    $('#subjectCount').textContent = (settings.presetSubjects || []).length;
+    $('#s-teachers').value = (settings.presetTeachers || []).join('\n');
+    $('#teacherCount').textContent = (settings.presetTeachers || []).length;
+    $('#auto-morning').checked = settings.autoMorning !== false;
+    renderAssignments();
+  }
+
+  function renderAll() {
+    renderWeekFilters();
+    renderList();
+    renderSummary();
+    renderTermHint();
+    renderSettingPanels();
+  }
+
+  function download(filename, content, type) {
+    const blob = new Blob([content], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  function toCSV(rows) {
+    const body = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    return '\ufeff' + body;
+  }
+
+  function exportDetail() {
+    const list = sortedRecords();
+    if (!list.length) { toast('暂无数据可导出'); return; }
+    const rows = [['周次', '日期', '周几', '节次', '节数', '顶课人', '顶课科目', '顶课班级', '被顶课人', '班主任天数', '备注']];
+    list.forEach(r => rows.push([
+      r.week != null ? '第' + r.week + '周' : '', r.date || '', r.weekday || '', r.period || '', r.count,
+      r.coverBy, r.subject, r.cls || '', r.covered, Number(r.homeroomDays) || 0, r.note || ''
+    ]));
+    download('顶课明细_' + toISO(new Date()) + '.csv', toCSV(rows), 'text/csv;charset=utf-8');
+    toast('明细已导出');
+  }
+
+  function exportSummary() {
+    const week = $('#sum-week').value;
+    const cls = $('#sum-class').value;
+    let list = records;
+    if (week) list = list.filter(r => String(r.week) === week);
+    if (cls) list = list.filter(r => r.cls === cls);
+    if (!list.length) { toast('暂无数据可导出'); return; }
+
+    const rows = [['周次', '顶课人', '顶课科目', '顶课班级', '被顶课人', '合计节数', '班主任天数']];
+    buildSummary(list).forEach(r => rows.push([
+      r.week != null ? '第' + r.week + '周' : '', r.coverBy, r.subject, r.cls || '', r.covered,
+      r.count, r.homeroomDays
+    ]));
+    download('顶课汇总_' + toISO(new Date()) + '.csv', toCSV(rows), 'text/csv;charset=utf-8');
+    toast('汇总已导出');
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    ['entry', 'list', 'summary', 'setting'].forEach(k => {
+      $('#panel-' + k).classList.toggle('hidden', k !== name);
+    });
+    if (name === 'summary') renderSummary();
+    if (name === 'setting') renderAssignments();
+    renderList();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ====== Excel/CSV 解析 ====== */
+  function cleanCell(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+  function cleanSubject(v) { return String(v == null ? '' : v).replace(/[\r\n]+/g, '').replace(/\s+/g, ' ').trim(); }
+  function normalizeGrade(v) {
+    const s = cleanCell(v);
+    if (!s) return '';
+    const m = s.match(/^[一二三四五六七八九十]/);
+    return m ? m[0] : s.charAt(0);
+  }
+  function normalizeClassNo(v) {
+    const s = cleanCell(v);
+    const m = s.match(/\d+/);
+    return m ? m[0] : s;
+  }
+  function buildClassName(gradeCell, classCell) {
+    const g = normalizeGrade(gradeCell);
+    const n = normalizeClassNo(classCell);
+    if (!g || !n) return '';
+    return g + '（' + n + '）班';
+  }
+  function splitTeachers(raw) {
+    if (raw == null) return [];
+    let text = String(raw).replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!text) return [];
+    let parts = text.split('\n').map(s => s.trim()).filter(Boolean);
+    if (parts.length === 1) {
+      parts = parts[0].split(/[、，,／/；;]+/).map(s => s.trim()).filter(Boolean);
+    }
+    return [...new Set(parts)];
+  }
+  function isEmptySubjectCell(raw) {
+    const s = String(raw == null ? '' : raw).trim();
+    if (!s) return true;
+    return ['-', '—', '－', '/', '无', '暂无'].includes(s);
+  }
+
+  function parseAssignmentRows(rows) {
+    if (!rows || !rows.length) return { list: [], error: '文件为空' };
+
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(rows.length, 10); i++) {
+      const r = rows[i] || [];
+      const joined = r.map(cleanSubject).join('');
+      if (joined.includes('年级') && joined.includes('班别')) { headerIdx = i; break; }
+    }
+    if (headerIdx === -1) return { list: [], error: '未找到表头（需包含“年级”“班别”）' };
+
+    const header = rows[headerIdx].map(cleanSubject);
+    const gradeCol = header.findIndex(h => h === '年级');
+    const classCol = header.findIndex(h => h === '班别' || h === '班级');
+    if (gradeCol === -1 || classCol === -1) return { list: [], error: '表头缺少“年级”或“班别”列' };
+
+    const subjectCols = [];
+    header.forEach((h, i) => {
+      if (i === gradeCol || i === classCol) return;
+      const name = cleanSubject(h);
+      if (!name) return;
+      subjectCols.push({ index: i, name });
+    });
+    if (!subjectCols.length) return { list: [], error: '没有识别到科目列' };
+
+    const out = [];
+    let lastGrade = '';
+
+    for (let i = headerIdx + 1; i < rows.length; i++) {
+      const row = rows[i] || [];
+      let gradeCell = cleanCell(row[gradeCol]);
+      if (gradeCell) lastGrade = gradeCell;
+      else gradeCell = lastGrade;
+
+      const classCell = cleanCell(row[classCol]);
+      if (!classCell) continue;
+
+      const cls = buildClassName(gradeCell, classCell);
+      if (!cls) continue;
+
+      subjectCols.forEach(sc => {
+        const raw = row[sc.index];
+        if (isEmptySubjectCell(raw)) return;
+        const teachers = splitTeachers(raw);
+        teachers.forEach((t, idx) => {
+          out.push({
+            cls, subject: sc.name, teacher: t,
+            primary: idx === 0, source: 'manual'
+          });
+        });
+      });
+    }
+
+    return { list: out, subjectCols, error: '' };
+  }
+
+  function readFileToRows(file, cb) {
+    const name = file.name.toLowerCase();
+    const reader = new FileReader();
+
+    if (name.endsWith('.csv')) {
+      reader.onload = e => {
+        const text = String(e.target.result || '').replace(/^\uFEFF/, '');
+        cb(parseCSV(text), '');
+      };
+      reader.onerror = () => cb(null, '文件读取失败');
+      reader.readAsText(file, 'utf-8');
+      return;
+    }
+
+    if (typeof XLSX === 'undefined') {
+      cb(null, '未加载 Excel 解析库，请联网后重试，或将文件另存为 CSV');
+      return;
+    }
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', blankrows: false });
+        cb(rows, '');
+      } catch (err) {
+        cb(null, 'Excel 解析失败：' + err.message);
+      }
+    };
+    reader.onerror = () => cb(null, '文件读取失败');
+    reader.readAsArrayBuffer(file);
+  }
+
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], cell = '', inQuote = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuote) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') { cell += '"'; i++; }
+          else inQuote = false;
+        } else cell += ch;
+      } else {
+        if (ch === '"') inQuote = true;
+        else if (ch === ',') { row.push(cell); cell = ''; }
+        else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+        else if (ch === '\r') { /* 忽略 */ }
+        else cell += ch;
+      }
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  /* ====== 早读 ====== */
+  function buildMorningAssignments(list) {
+    const map = new Map();
+    const order = [];
+    list.forEach(x => {
+      if (!x.cls || !x.teacher) return;
+      const sub = String(x.subject || '').trim();
+      if (!MORNING_SOURCE_SUBJECTS.includes(sub)) return;
+      if (!map.has(x.cls)) { map.set(x.cls, new Set()); order.push(x.cls); }
+      map.get(x.cls).add(x.teacher);
+    });
+    const out = [];
+    order.forEach(cls => {
+      const teachers = [...map.get(cls)];
+      teachers.forEach((t, idx) => {
+        out.push({
+          cls, subject: MORNING_SUBJECT, teacher: t,
+          primary: idx === 0, source: 'manual'
+        });
+      });
+    });
+    return out;
+  }
+
+  function applyMorningAssignments(morningList) {
+    if (!morningList.length) return { added: 0, removed: 0 };
+    const before = settings.teachingAssignments.length;
+    settings.teachingAssignments = settings.teachingAssignments.filter(
+      a => a.subject !== MORNING_SUBJECT);
+    const removed = before - settings.teachingAssignments.length;
+    morningList.forEach(x => {
+      settings.teachingAssignments.push({
+        cls: x.cls, subject: x.subject, teacher: x.teacher,
+        primary: x.primary, source: 'manual'
+      });
+    });
+    return { added: morningList.length, removed };
+  }
+
+  function computeImportPresets(list, morningList) {
+    const all = list.concat(morningList || []);
+    const classes = [...new Set(all.map(x => x.cls).filter(Boolean))];
+    const subjects = [...new Set(all.map(x => x.subject).filter(Boolean))];
+    const teachers = [...new Set(all.map(x => x.teacher).filter(Boolean))];
+
+    const gradeOrder = ['一','二','三','四','五','六','七','八','九'];
+    classes.sort((a, b) => {
+      const ga = gradeOrder.indexOf(a.charAt(0));
+      const gb = gradeOrder.indexOf(b.charAt(0));
+      if (ga !== gb) return (ga === -1 ? 99 : ga) - (gb === -1 ? 99 : gb);
+      const na = Number((a.match(/\d+/) || [0])[0]);
+      const nb = Number((b.match(/\d+/) || [0])[0]);
+      return na - nb;
+    });
+
+    const subjectOrder = [];
+    (list || []).forEach(x => {
+      if (x.subject && !subjectOrder.includes(x.subject)) subjectOrder.push(x.subject);
+    });
+    subjects.sort((a, b) => {
+      if (a === MORNING_SUBJECT) return 1;
+      if (b === MORNING_SUBJECT) return -1;
+      const ia = subjectOrder.indexOf(a), ib = subjectOrder.indexOf(b);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
+
+    teachers.sort((a, b) => a.localeCompare(b, 'zh'));
+    return { classes, subjects, teachers };
+  }
+
+  function openPreview(list, subjectCols) {
+    const morningList = (settings.autoMorning !== false) ? buildMorningAssignments(list) : [];
+    pendingImport = { list, morningList };
+
+    const classes = new Set(list.map(x => x.cls));
+    const teachers = new Set(list.map(x => x.teacher));
+    const subjects = new Set(list.map(x => x.subject));
+
+    $('#previewMeta').innerHTML =
+      '识别到 <b>' + list.length + '</b> 条关系' +
+      ' · 班级 <b>' + classes.size + '</b>' +
+      ' · 科目 <b>' + subjects.size + '</b>' +
+      ' · 教师 <b>' + teachers.size + '</b>' +
+      (morningList.length ? ' · 将生成早读 <b>' + morningList.length + '</b> 条' : '');
+
+    $('#previewBody').innerHTML = list.slice(0, 40).map(x =>
+      '<tr>' +
+        '<td>' + esc(x.cls) + '</td>' +
+        '<td>' + esc(x.subject) + '</td>' +
+        '<td>' + esc(x.teacher) + '</td>' +
+        '<td>' + (x.primary ? '<span class="tag default">默认</span>' : '—') + '</td>' +
+      '</tr>').join('') +
+      (list.length > 40
+        ? '<tr><td colspan="4" style="text-align:center;color:#6b7280">仅显示前 40 条，共 ' + list.length + ' 条</td></tr>'
+        : '');
+
+    const presets = computeImportPresets(list, morningList);
+    let syncHtml = '<b>导入后预设将整体替换：</b><br>' +
+      '班级预设：<b>' + presets.classes.length + '</b> 个' +
+      '（' + presets.classes.slice(0, 8).map(esc).join('、') + (presets.classes.length > 8 ? ' …' : '') + '）<br>' +
+      '科目预设：<b>' + presets.subjects.length + '</b> 个' +
+      '（' + presets.subjects.map(esc).join('、') + '）<br>' +
+      '教师预设：<b>' + presets.teachers.length + '</b> 位' +
+      '（' + presets.teachers.slice(0, 8).map(esc).join('、') + (presets.teachers.length > 8 ? ' …' : '') + '）';
+
+    if (morningList.length) {
+      syncHtml += '<br><br><b>早读科目：</b>将为 ' +
+        new Set(morningList.map(x => x.cls)).size + ' 个班级生成早读关系，共 ' +
+        morningList.length + ' 条（教师取该班语文、数学、英语老师）';
+    } else if (settings.autoMorning === false) {
+      syncHtml += '<br><br><b>早读：</b>当前已关闭自动生成（可在设置页勾选开启）';
+    } else {
+      syncHtml += '<br><br><b>早读：</b>未在表中识别到语文/数学/英语老师，不生成早读';
+    }
+
+    $('#previewSync').innerHTML = syncHtml;
+    $('#previewMask').classList.remove('hidden');
+  }
+
+  function closePreview() {
+    $('#previewMask').classList.add('hidden');
+    pendingImport = null;
+  }
+
+  function confirmImport() {
+    if (!pendingImport) { closePreview(); return; }
+    const { list, morningList } = pendingImport;
+    const presets = computeImportPresets(list, morningList);
+
+    const seen = new Set(settings.teachingAssignments.map(
+      a => a.cls + '\u0001' + a.subject + '\u0001' + a.teacher));
+    const primarySet = new Set(
+      settings.teachingAssignments.filter(a => a.primary).map(a => a.cls + '\u0001' + a.subject));
+
+    let added = 0, skipped = 0;
+    list.forEach(x => {
+      const key = x.cls + '\u0001' + x.subject + '\u0001' + x.teacher;
+      if (seen.has(key)) { skipped++; return; }
+      seen.add(key);
+      const gk = x.cls + '\u0001' + x.subject;
+      let isPrimary = false;
+      if (x.primary && !primarySet.has(gk)) { isPrimary = true; primarySet.add(gk); }
+      settings.teachingAssignments.push({
+        cls: x.cls, subject: x.subject, teacher: x.teacher,
+        primary: isPrimary, source: 'manual'
+      });
+      added++;
+    });
+
+    let morningAdded = 0, morningRemoved = 0;
+    if (morningList && morningList.length) {
+      const r = applyMorningAssignments(morningList);
+      morningAdded = r.added; morningRemoved = r.removed;
+    }
+
+    settings.presetClasses = presets.classes;
+    settings.presetSubjects = presets.subjects;
+    settings.presetTeachers = presets.teachers;
+
+    saveData();
+    renderAll();
+    closePreview();
+
+    toast('导入完成：关系新增 ' + added + ' 条' +
+          (skipped ? '，跳过 ' + skipped + ' 条' : '') +
+          (morningList && morningList.length ? '；早读 ' + morningAdded + ' 条' + (morningRemoved ? '（替换旧 ' + morningRemoved + ' 条）' : '') : '') +
+          '；预设已按导入表替换');
+  }
+
+  /* ====== JSON 备份恢复 ====== */
+  function openBackupConfirm(data) {
+    pendingBackup = data;
+
+    const recs = Array.isArray(data.records) ? data.records : [];
+    const st = data.settings || {};
+    const assigns = Array.isArray(st.teachingAssignments) ? st.teachingAssignments : [];
+    const cls = Array.isArray(st.presetClasses) ? st.presetClasses.length : 0;
+    const subj = Array.isArray(st.presetSubjects) ? st.presetSubjects.length : 0;
+    const tch = Array.isArray(st.presetTeachers) ? st.presetTeachers.length : 0;
+
+    $('#backupMeta').innerHTML =
+      '备份中包含：<b>' + recs.length + '</b> 条顶课记录' +
+      ' · <b>' + assigns.length + '</b> 条任课关系' +
+      ' · 班级预设 <b>' + cls + '</b>' +
+      ' · 科目预设 <b>' + subj + '</b>' +
+      ' · 教师预设 <b>' + tch + '</b>' +
+      (st.termStart ? ' · 学期开始 <b>' + esc(st.termStart) + '</b>' : '');
+
+    $('#backupList').innerHTML =
+      '<li>当前 <b>' + records.length + '</b> 条顶课记录将被<b>清空</b>，替换为备份中的 <b>' + recs.length + '</b> 条</li>' +
+      '<li>当前 <b>' + settings.teachingAssignments.length + '</b> 条任课关系将被<b>清空</b>，替换为备份中的 <b>' + assigns.length + '</b> 条</li>' +
+      '<li>班级预设、科目预设、教师预设将被备份中的内容<b>覆盖</b></li>' +
+      '<li>学期开始日期将被备份中的设置<b>覆盖</b>（备份未设置则清空）</li>';
+
+    $('#backupMask').classList.remove('hidden');
+  }
+
+  function closeBackupConfirm() {
+    $('#backupMask').classList.add('hidden');
+    pendingBackup = null;
+  }
+
+  function confirmBackup() {
+    if (!pendingBackup) { closeBackupConfirm(); return; }
+    const data = pendingBackup;
+
+    const newRecords = Array.isArray(data.records) ? data.records : [];
+    const ids = new Set();
+    records = newRecords.map((r, i) => {
+      const rec = Object.assign({}, r);
+      if (!rec.id || ids.has(rec.id)) {
+        rec.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      }
+      ids.add(rec.id);
+      if (rec.cls == null) rec.cls = '';
+      if (rec.date == null) rec.date = '';
+      if (rec.period == null) rec.period = '';
+      if (rec.weekday == null) rec.weekday = '';
+      if (rec.homeroomDays == null) rec.homeroomDays = 0;
+      if (rec.count == null) rec.count = 0;
+      if (rec.createdAt == null) rec.createdAt = i;
+      return rec;
+    });
+
+    const st = data.settings || {};
+    settings = {
+      termStart: st.termStart || '',
+      presetClasses: Array.isArray(st.presetClasses) && st.presetClasses.length
+        ? st.presetClasses.slice() : defaultClasses(),
+      presetSubjects: Array.isArray(st.presetSubjects) && st.presetSubjects.length
+        ? st.presetSubjects.slice() : DEFAULT_SUBJECTS.slice(),
+      presetTeachers: Array.isArray(st.presetTeachers) ? st.presetTeachers.slice() : [],
+      teachingAssignments: Array.isArray(st.teachingAssignments)
+        ? st.teachingAssignments
+            .filter(a => a && a.cls && a.subject && a.teacher)
+            .map(a => ({
+              cls: a.cls,
+              subject: a.subject,
+              teacher: a.teacher,
+              primary: !!a.primary,
+              source: a.source === 'manual' ? 'manual' : 'auto'
+            }))
+        : [],
+      autoMorning: typeof st.autoMorning === 'boolean' ? st.autoMorning : true
+    };
+
+    saveData();
+    renderAll();
+    resetForm();
+    closeBackupConfirm();
+
+    toast('已按备份整体恢复：' + records.length + ' 条记录，' +
+          settings.teachingAssignments.length + ' 条任课关系');
+  }
+
+  /* ====== 事件绑定 ====== */
+  function bind() {
+    document.querySelectorAll('.tab').forEach(b =>
+      b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+    $('#form').addEventListener('submit', handleSubmit);
+    $('#btn-cancel').addEventListener('click', resetForm);
+
+    $('#f-date').addEventListener('change', dateToWeekFields);
+    $('#f-week').addEventListener('input', weekFieldsToDate);
+    $('#f-weekday').addEventListener('change', weekFieldsToDate);
+
+    $('#f-period').addEventListener('input', e => {
+      $('#f-count').value = autoCount(e.target.value);
+    });
+
+    $('#f-count').addEventListener('input', e => {
+      const v = e.target.value;
+      if (v === '') return;
+      const n = Number(v);
+      if (!isFinite(n)) { e.target.value = 1; return; }
+      const intN = Math.round(n);
+      if (intN !== n) e.target.value = intN;
+      if (intN < 0) e.target.value = 0;
+    });
+
+    $('#f-covered').addEventListener('input', () => {
+      coveredAutoFilled = false;
+      updateCoveredHint();
+    });
+    $('#f-covered').addEventListener('change', () => {
+      onCoveredConfirmedChanged();
+    });
+
+    $('#f-subject').addEventListener('change', onSubjectChanged);
+    $('#f-class').addEventListener('change', autoFillCovered);
+
+    setupFuzzy('f-coverBy', 'fm-coverBy', teacherCandidates);
+
+    setupFuzzy('f-covered', 'fm-covered', coveredCandidates, () => {
+      coveredAutoFilled = false;
+      updateCoveredHint();
+      onCoveredConfirmedChanged();
+    }, {
+      focusAllWhenMultiple: () => {
+        const subject = ($('#f-subject').value || '').trim();
+        const cls = ($('#f-class').value || '').trim();
+        if (!subject || !cls) return false;
+        return getCoveredCandidates(subject, cls).length > 1;
+      }
+    });
+
+    $('#filter-week').addEventListener('change', renderList);
+    $('#filter-class').addEventListener('change', renderList);
+    $('#filter-kw').addEventListener('input', renderList);
+
+    $('#btn-toggle-dup').addEventListener('click', () => {
+      dupMode = !dupMode;
+      renderList();
+    });
+
+    $('#listBody').addEventListener('click', e => {
+      const ed = e.target.dataset.edit;
+      const del = e.target.dataset.del;
+      if (ed) startEdit(ed);
+      if (del) removeRecord(del);
+    });
+
+    $('#sum-week').addEventListener('change', renderSummary);
+    $('#sum-class').addEventListener('change', renderSummary);
+    $('#btn-export-detail').addEventListener('click', exportDetail);
+    $('#btn-export-sum').addEventListener('click', exportSummary);
+
+    $('#assign-filter').addEventListener('input', renderAssignments);
+    $('#assign-source').addEventListener('change', renderAssignments);
+
+    $('#assignBody').addEventListener('click', e => {
+      const setDef = e.target.dataset.setDefault;
+      const toggle = e.target.dataset.toggleSource;
+      const del = e.target.dataset.delAssign;
+
+      if (setDef != null) {
+        const idx = Number(setDef);
+        const target = settings.teachingAssignments[idx];
+        if (!target) return;
+        settings.teachingAssignments.forEach(a => {
+          if (a.cls === target.cls && a.subject === target.subject) a.primary = false;
+        });
+        target.primary = true;
+        saveData(); renderAssignments();
+        toast('已设为默认：' + target.teacher);
+      }
+
+      if (toggle != null) {
+        const idx = Number(toggle);
+        const a = settings.teachingAssignments[idx];
+        if (!a) return;
+        a.source = (a.source === 'manual') ? 'auto' : 'manual';
+        saveData(); renderAssignments();
+        toast('已转为' + (a.source === 'manual' ? '手动' : '自动') + '项');
+      }
+
+      if (del != null) {
+        const idx = Number(del);
+        const a = settings.teachingAssignments[idx];
+        if (!a) return;
+        if (!confirm('删除任课关系：\n' + a.cls + ' | ' + a.subject + ' | ' + a.teacher + ' ?')) return;
+        settings.teachingAssignments.splice(idx, 1);
+        saveData(); renderAssignments();
+        toast('已删除');
+      }
+    });
+
+    $('#auto-morning').addEventListener('change', e => {
+      settings.autoMorning = e.target.checked;
+      saveData();
+      toast(settings.autoMorning ? '已开启导入时自动生成早读' : '已关闭导入时自动生成早读');
+    });
+
+    $('#btn-gen-morning').addEventListener('click', () => {
+      const list = settings.teachingAssignments
+        .filter(a => a.subject !== MORNING_SUBJECT)
+        .map(a => ({ cls: a.cls, subject: a.subject, teacher: a.teacher }));
+
+      const morningList = buildMorningAssignments(list);
+      if (!morningList.length) {
+        toast('未找到语文/数学/英语任课关系，无法生成早读');
+        return;
+      }
+      if (!confirm('将为 ' + new Set(morningList.map(x => x.cls)).size + ' 个班级生成早读关系（共 ' + morningList.length + ' 条），并替换已有早读关系，确定吗？')) return;
+
+      const r = applyMorningAssignments(morningList);
+      saveData(); renderAssignments();
+      toast('已生成早读 ' + r.added + ' 条' + (r.removed ? '，替换旧 ' + r.removed + ' 条' : ''));
+    });
+
+    $('#btn-import-assign').addEventListener('click', () => $('#file-assign').click());
+
+    $('#file-assign').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      readFileToRows(file, (rows, err) => {
+        e.target.value = '';
+        if (err) { alert(err); return; }
+        const { list, subjectCols, error } = parseAssignmentRows(rows);
+        if (error) { alert('导入失败：' + error); return; }
+        if (!list.length) { alert('没有解析到任何任课关系，请检查表格内容'); return; }
+        openPreview(list, subjectCols);
+      });
+    });
+
+    $('#previewClose').addEventListener('click', closePreview);
+    $('#previewCancel').addEventListener('click', closePreview);
+    $('#previewConfirm').addEventListener('click', confirmImport);
+    $('#previewMask').addEventListener('click', e => {
+      if (e.target === $('#previewMask')) closePreview();
+    });
+
+    $('#btn-add-assign').addEventListener('click', () => {
+      const text = $('#s-assign').value;
+      const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!lines.length) { toast('请输入至少一行'); return; }
+
+      let added = 0, skipped = 0;
+      lines.forEach(line => {
+        const parts = line.split('|').map(s => s.trim());
+        if (parts.length < 3) { skipped++; return; }
+        const [cls, subject, teacher, flag] = parts;
+        if (!cls || !subject || !teacher) { skipped++; return; }
+        const primary = flag === '默认' || flag === 'default';
+
+        const existed = settings.teachingAssignments.find(
+          a => a.cls === cls && a.subject === subject && a.teacher === teacher);
+        if (existed) {
+          existed.source = 'manual';
+          if (primary) {
+            settings.teachingAssignments.forEach(a => {
+              if (a.cls === cls && a.subject === subject) a.primary = false;
+            });
+            existed.primary = true;
+          }
+          skipped++;
+          return;
+        }
+
+        if (primary) {
+          settings.teachingAssignments.forEach(a => {
+            if (a.cls === cls && a.subject === subject) a.primary = false;
+          });
+        }
+
+        settings.teachingAssignments.push({
+          cls, subject, teacher, primary: primary, source: 'manual'
+        });
+        added++;
+      });
+
+      if (added || skipped) {
+        $('#s-assign').value = '';
+        saveData(); renderAssignments();
+        toast('新增 ' + added + ' 条' + (skipped ? '，跳过/更新 ' + skipped + ' 条' : ''));
+      } else {
+        toast('没有有效行，格式：班级 | 科目 | 教师');
+      }
+    });
+
+    $('#btn-gen-assign').addEventListener('click', () => {
+      if (!records.length) { toast('暂无历史记录'); return; }
+      let added = 0;
+      const seen = new Set(settings.teachingAssignments.map(
+        a => a.cls + '\u0001' + a.subject + '\u0001' + a.teacher));
+
+      records.forEach(r => {
+        const cls = String(r.cls || '').trim();
+        const subject = String(r.subject || '').trim();
+        const teacher = String(r.covered || '').trim();
+        if (!cls || !subject || !teacher) return;
+        if (cls === UNSPEC_CLASS || subject === UNSPEC_SUBJECT) return;
+        const key = cls + '\u0001' + subject + '\u0001' + teacher;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const hasPrimary = settings.teachingAssignments.some(
+          a => a.cls === cls && a.subject === subject && a.primary);
+        settings.teachingAssignments.push({
+          cls, subject, teacher,
+          primary: hasPrimary ? false : true,
+          source: 'auto'
+        });
+        added++;
+      });
+
+      if (added) {
+        saveData(); renderAssignments();
+        toast('已从历史记录生成 ' + added + ' 条任课关系');
+      } else {
+        toast('历史记录中的关系已全部存在');
+      }
+    });
+
+    $('#btn-clear-auto').addEventListener('click', () => {
+      const autoCountVal = settings.teachingAssignments.filter(a => a.source === 'auto').length;
+      if (!autoCountVal) { toast('没有自动项'); return; }
+      if (!confirm('将删除全部 ' + autoCountVal + ' 条自动积累的任课关系（手动项保留），确定吗？')) return;
+      settings.teachingAssignments = settings.teachingAssignments.filter(a => a.source !== 'auto');
+      saveData(); renderAssignments();
+      toast('已清除 ' + autoCountVal + ' 条自动项');
+    });
+
+    $('#s-term').value = settings.termStart || '';
+    $('#btn-save-term').addEventListener('click', () => {
+      settings.termStart = $('#s-term').value;
+      records.forEach(r => { if (r.date) r.week = getWeekNo(r.date); });
+      saveData(); renderAll(); dateToWeekFields();
+      toast('设置已保存');
+    });
+
+    $('#btn-save-classes').addEventListener('click', () => {
+      const lines = $('#s-classes').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const uniq = [...new Set(lines)];
+      if (!uniq.length) { toast('至少保留一个班级'); return; }
+      settings.presetClasses = uniq;
+      saveData(); renderAll();
+      toast('已保存 ' + uniq.length + ' 个班级预设');
+    });
+    $('#btn-reset-classes').addEventListener('click', () => {
+      if (!confirm('将恢复为默认班级预设，确定吗？')) return;
+      settings.presetClasses = defaultClasses();
+      saveData(); renderAll(); toast('已恢复默认班级');
+    });
+
+    $('#btn-save-subjects').addEventListener('click', () => {
+      const lines = $('#s-subjects').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const uniq = []; const seen = new Set();
+      lines.forEach(s => { if (!seen.has(s)) { seen.add(s); uniq.push(s); } });
+      if (!uniq.length) { toast('至少保留一个科目'); return; }
+      settings.presetSubjects = uniq;
+      saveData(); renderAll();
+      toast('已保存 ' + uniq.length + ' 个科目预设');
+    });
+    $('#btn-reset-subjects').addEventListener('click', () => {
+      if (!confirm('将恢复为默认科目列表，确定吗？')) return;
+      settings.presetSubjects = DEFAULT_SUBJECTS.slice();
+      saveData(); renderAll(); toast('已恢复默认科目');
+    });
+
+    $('#btn-save-teachers').addEventListener('click', () => {
+      const lines = $('#s-teachers').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      settings.presetTeachers = [...new Set(lines)];
+      saveData(); renderAll();
+      toast('已保存 ' + settings.presetTeachers.length + ' 位教师');
+    });
+    $('#btn-fill-teachers').addEventListener('click', () => {
+      const set = new Set(settings.presetTeachers || []);
+      records.forEach(r => {
+        if (r.coverBy) set.add(r.coverBy);
+        if (r.covered) set.add(r.covered);
+      });
+      settings.presetTeachers = [...set].filter(Boolean);
+      saveData(); renderAll();
+      toast('已从历史记录补充，共 ' + settings.presetTeachers.length + ' 位教师');
+    });
+
+    $('#btn-backup').addEventListener('click', () => {
+      download('顶课记录备份_' + toISO(new Date()) + '.json',
+        JSON.stringify({ records, settings }, null, 2), 'application/json');
+      toast('备份已导出');
+    });
+
+    $('#btn-import').addEventListener('click', () => $('#file-import').click());
+    $('#file-import').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          const normalized = Array.isArray(data)
+            ? { records: data, settings: {} }
+            : data;
+          if (!normalized || (!Array.isArray(normalized.records) && !normalized.settings)) {
+            throw new Error('格式错误');
+          }
+          openBackupConfirm(normalized);
+        } catch (err) {
+          alert('导入失败：文件格式不正确');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    $('#backupClose').addEventListener('click', closeBackupConfirm);
+    $('#backupCancel').addEventListener('click', closeBackupConfirm);
+    $('#backupConfirm').addEventListener('click', confirmBackup);
+    $('#backupMask').addEventListener('click', e => {
+      if (e.target === $('#backupMask')) closeBackupConfirm();
+    });
+
+    $('#btn-clear').addEventListener('click', () => {
+      if (!records.length) { toast('暂无数据'); return; }
+      if (!confirm('将删除全部 ' + records.length + ' 条记录（任课关系保留），确定吗？')) return;
+      records = [];
+      saveData(); renderAll(); resetForm(); toast('已清空记录');
+    });
+
+    $('#btn-change-pw').addEventListener('click', () => {
+      if (backend === 'supabase') changePasswordSupabase();
+      else changePasswordNode();
+    });
+
+    $('#btn-logout').addEventListener('click', async () => {
+      if (!confirm('退出后需重新输入口令才能查看记录，确定吗？')) return;
+      await flushSave();
+      if (backend === 'supabase') clearSession();
+      else { try { await api('/api/logout', { method: 'POST' }); } catch (e) {} }
+      showAuth('login');
+    });
+  }
+
+  async function changePasswordNode() {
+    const oldPw = prompt('请输入当前访问口令');
+    if (oldPw == null) return;
+    const newPw = prompt('请输入新口令（至少 4 位）');
+    if (newPw == null) return;
+    if (newPw.trim().length < 4) { toast('新口令至少 4 位'); return; }
+    await flushSave();
+    try {
+      const r = await api('/api/password', {
+        method: 'POST',
+        body: JSON.stringify({ oldPassword: oldPw, newPassword: newPw.trim() })
+      });
+      if (r.status === 200) toast('口令已修改，其他设备请用新口令登录');
+      else toast((r.body && r.body.error) || '修改失败');
+    } catch (e) { toast('网络异常'); }
+  }
+
+  async function changePasswordSupabase() {
+    const oldPw = prompt('请输入当前访问口令');
+    if (oldPw == null) return;
+    const newPw = prompt('请输入新口令（至少 6 位，建议 8 位以上）');
+    if (newPw == null) return;
+    const next = newPw.trim();
+    if (next.length < 6) { toast('新口令至少 6 位'); return; }
+    await flushSave();
+    try {
+      const oldSpace = await deriveSpaceId(oldPw.trim());
+      if (oldSpace !== space) { toast('当前口令不正确'); return; }
+      const newSpace = await deriveSpaceId(next);
+      if (newSpace === space) { toast('新旧口令相同'); return; }
+      const probe = await sbRpc('dingke_get', { p_space: newSpace });
+      if (probe.status !== 200) { toast('云端暂不可用'); return; }
+      if (probe.body.found) { toast('该口令已被占用，请换一个'); return; }
+      const r = await sbRpc('dingke_put', {
+        p_space: newSpace,
+        p_payload: { records: records, settings: settings },
+        p_base_rev: 0
+      });
+      if (!(r.status === 200 && r.body.ok)) { toast('切换失败，口令未修改'); return; }
+      space = newSpace;
+      cloudRev = r.body.rev;
+      saveSession(newSpace);
+      toast('口令已修改，其他设备请用新口令登录');
+    } catch (e) {
+      toast('修改失败：' + (e.message || '未知错误'));
+    }
+  }
+
+  function showAuth(mode) {
+    authMode = mode === 'setup' ? 'setup' : 'login';
+    const mask = $('#authMask');
+    if (!mask) return;
+    const cloud = backend === 'supabase';
+    if (cloud) {
+      $('#authTitle').textContent = '教师顶课记录系统';
+      $('#authDesc').textContent = '输入你的访问口令。手机和电脑用同一个口令，看到的就是同一份记录。';
+      $('#authSubmit').textContent = '进入';
+      $('#authInput').placeholder = '访问口令（至少 6 位）';
+      const foot = $('#authFoot');
+      if (foot) foot.textContent = '第一次使用，输入口令即开始。口令就是打开这份数据的唯一钥匙，请记牢并定期导出备份。';
+    } else {
+      $('#authTitle').textContent = authMode === 'setup' ? '首次使用：设置访问口令' : '教师顶课记录系统';
+      $('#authDesc').textContent = authMode === 'setup'
+        ? '设置一个 4 位以上的口令。之后在手机、电脑上输入同一口令，看到的就是同一份数据。'
+        : '请输入访问口令，查看顶课记录';
+      $('#authSubmit').textContent = authMode === 'setup' ? '设置并进入' : '进入系统';
+      $('#authInput').placeholder = '访问口令';
+    }
+    $('#authInput').value = '';
+    $('#authMsg').textContent = '';
+    mask.classList.remove('hidden');
+    setTimeout(() => { try { $('#authInput').focus(); } catch (e) {} }, 60);
+  }
+
+  function hideAuth() {
+    const m = $('#authMask');
+    if (m) m.classList.add('hidden');
+  }
+
+  async function submitAuth() {
+    const pw = ($('#authInput').value || '').trim();
+    if (backend === 'supabase') return submitAuthSupabase(pw);
+
+    const msg = $('#authMsg');
+    if (pw.length < 4) { msg.textContent = '口令至少 4 位'; return; }
+    const btn = $('#authSubmit');
+    btn.disabled = true;
+    msg.textContent = '';
+    try {
+      const r = await api(authMode === 'setup' ? '/api/setup' : '/api/login', {
+        method: 'POST',
+        body: JSON.stringify({ password: pw })
+      });
+      if (r.status === 200) {
+        hideAuth();
+        await boot();
+      } else if (r.status === 409) {
+        showAuth('login');
+        $('#authDesc').textContent = '系统已设置过口令，请输入口令登录';
+      } else {
+        msg.textContent = (r.body && r.body.error) || '口令不正确';
+      }
+    } catch (e) {
+      msg.textContent = '网络异常，请稍后重试';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function submitAuthSupabase(pw) {
+    const msg = $('#authMsg');
+    const btn = $('#authSubmit');
+    if (pw.length < 6) { msg.textContent = '口令至少 6 位（建议 8 位以上）'; return; }
+    btn.disabled = true;
+    msg.textContent = '正在校验…';
+    try {
+      let sp;
+      try {
+        sp = await deriveSpaceId(pw);
+      } catch (e) {
+        msg.textContent = '请用 https 地址访问（或用 localhost）才能启用口令校验';
+        return;
+      }
+      let r;
+      try {
+        r = await sbRpc('dingke_get', { p_space: sp });
+      } catch (e) {
+        msg.textContent = '网络异常，请检查网络后重试';
+        return;
+      }
+      if (r.status === 401 || r.status === 403) { msg.textContent = '云端密钥无效，请检查配置'; return; }
+      if (r.status !== 200) {
+        msg.textContent = '云端暂不可用（若刚部署，请先执行建表 SQL）';
+        return;
+      }
+      const found = r.body.found === true;
+      if (!found) {
+        let last = '';
+        try { last = localStorage.getItem(LASTSPACE_KEY) || ''; } catch (e) {}
+        const warn = (last && last !== sp)
+          ? '\n\n⚠️ 这台设备上次用的是另一个口令，很可能输错了。' : '';
+        const go = confirm('这个口令在云端还没有记录。' + warn +
+          '\n\n· 第一次使用 → 点“确定”，开始建立你的记录空间' +
+          '\n· 输错了 → 点“取消”，重新输入');
+        if (!go) { msg.textContent = ''; return; }
+      }
+      space = sp;
+      cloudRev = found ? (r.body.rev || 0) : 0;
+      saveSession(sp);
+      hideAuth();
+      await boot();
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function bindAuth() {
+    $('#authSubmit').addEventListener('click', submitAuth);
+    $('#authInput').addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); });
+
+    $('#recoverUpload').addEventListener('click', () => {
+      if (!pendingRecover) { hideRecover(); return; }
+      records = normalizeRecords(pendingRecover.records);
+      settings = normalizeSettings(pendingRecover.settings);
+      pendingRecover = null;
+      hideRecover();
+      saveData();
+      renderSubjectClassSelects();
+      renderAll();
+      toast('已把本地缓存上传到云端');
+    });
+    $('#recoverIgnore').addEventListener('click', () => {
+      pendingRecover = null;
+      hideRecover();
+      writeMirror();
+      setSync('ok', '未使用本地缓存');
+    });
+  }
+
+  async function boot() {
+    const state = await loadData();
+    if (state === 'setup') { showAuth('setup'); return; }
+    if (state === 'auth' || state === 'login') { showAuth('login'); return; }
+    if (!booted) {
+      booted = true;
+      bind();
+      $('#f-date').value = toISO(new Date());
+      dateToWeekFields();
+      ['#btn-change-pw', '#btn-logout'].forEach(sel => {
+        const el = $(sel);
+        if (el) el.classList.toggle('hidden', !apiOk);
+      });
+      const tip = $('#storageTip');
+      if (tip) {
+        if (backend === 'supabase') {
+          tip.innerHTML = '数据保存在云端，手机、电脑输入同一口令即可看到同一份记录；本机浏览器同时留有一份缓存，断网也能继续录入。<br>' +
+            '<b>导入 JSON 备份会清空当前全部数据，用备份整体替换</b>，请先导出当前数据再做恢复。';
+        } else if (!apiOk) {
+          tip.innerHTML = '当前为纯静态模式，数据只保存在本机浏览器中，换设备不会自动同步。<br>' +
+            '请用下方「导出 JSON 备份」在新设备上导入，或把本系统部署到支持云端存储的空间以启用同步。';
+        }
+      }
+    }
+    renderSubjectClassSelects();
+    renderAll();
+  }
+
+  bindAuth();
+  boot();
+})();
+</script>
+</body>
+</html>
