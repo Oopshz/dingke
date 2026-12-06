@@ -518,6 +518,19 @@
         <b>导入 JSON 备份会清空当前全部数据，用备份整体替换</b>，请先导出当前数据再做恢复。
       </p>
     </div>
+
+    <div class="card">
+      <h2><span class="dot"></span>老师查询入口（游客模式）</h2>
+      <p class="tip" style="margin:0 0 10px">
+        把下面这个链接发到教师群，老师输入自己姓名就能看到「帮别人顶过哪些课」。<br>
+        <b>不需要口令，也看不到其他老师的记录，更不能修改任何数据。</b>
+      </p>
+      <div class="actions">
+        <code id="guestUrl" style="flex:1;min-width:240px;background:#f6f8fc;border:1px solid #e5e7eb;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#334155;word-break:break-all;line-height:1.5"></code>
+        <button class="btn" id="btn-copy-guest">复制链接</button>
+        <button class="btn" id="btn-open-guest">打开看看</button>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -2996,6 +3009,40 @@
       if (backend === 'supabase') clearSession();
       else { try { await api('/api/logout', { method: 'POST' }); } catch (e) {} }
       showAuth('login');
+    });
+
+    // 游客查询入口：地址按当前页面位置推导，换域名也不用改代码
+    const guestUrl = location.href.replace(/[^/]*$/, '') + 'guest.html';
+    const guestEl = $('#guestUrl');
+    if (guestEl) guestEl.textContent = guestUrl;
+
+    async function copyText(t) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(t);
+          return true;
+        }
+      } catch (e) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = t;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) { return false; }
+    }
+
+    $('#btn-copy-guest').addEventListener('click', async () => {
+      const ok = await copyText(guestUrl);
+      toast(ok ? '链接已复制，可直接发到教师群' : '复制失败，请手动选中地址复制');
+    });
+
+    $('#btn-open-guest').addEventListener('click', () => {
+      window.open(guestUrl, '_blank', 'noopener');
     });
   }
 
