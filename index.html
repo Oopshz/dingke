@@ -673,6 +673,7 @@
   const MIRROR_KEY = 'dingke_mirror_v1';
   const SESSION_KEY = 'dingke_session_v1';
   const LASTSPACE_KEY = 'dingke_lastspace_v1';
+  const PENDING_KEY = 'dingke_pending_v1';
   const SESSION_DAYS = 30;
 
   let backend = (CLOUD.url && CLOUD.key) ? 'supabase' : 'node';
@@ -744,6 +745,42 @@
       localStorage.setItem(STORE_KEY, JSON.stringify(records));
       localStorage.setItem(SET_KEY, JSON.stringify(settings));
     } catch (e) {}
+  }
+
+  /* ---- 未上传改动标记 ----
+     断网/关页太快时，改动只在本机。这里留一个持久标记，
+     下次打开或网络恢复时自动补传，避免“看起来保存了其实没上云”。 */
+  let pendingResync = false;
+
+  function markPending(v) {
+    try {
+      if (v) localStorage.setItem(PENDING_KEY, JSON.stringify({ space: space || '', at: Date.now() }));
+      else localStorage.removeItem(PENDING_KEY);
+    } catch (e) {}
+  }
+
+  function hasPending() {
+    try {
+      const o = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
+      if (!o) return false;
+      if (o.space && space && o.space !== space) return false;   // 换了口令，不是同一份数据
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // 把「云端已有」和「本机未上传」合并：同 id 取本机，云端独有记录保留
+  function mergePayload(server, local) {
+    const byId = new Map();
+    (server && Array.isArray(server.records) ? server.records : []).forEach(r => {
+      if (r && r.id != null) byId.set(r.id, r);
+    });
+    (local && Array.isArray(local.records) ? local.records : []).forEach(r => {
+      if (r && r.id != null) byId.set(r.id, r);
+    });
+    return {
+      records: Array.from(byId.values()),
+      settings: (local && local.settings) || (server && server.settings) || {}
+    };
   }
 
   function clockText(ts) {
@@ -915,6 +952,16 @@
       return 'ok';
     }
 
+    // 上次关页/断网前有没推上去的改动：与云端合并（本机优先），随后自动补传
+    if (hasPending() && mirror && (mirror.records || []).length) {
+      hydrate(mergePayload(r.body.payload || {}, mirror), r.body.rev);
+      pendingResync = true;
+      apiOk = true;
+      writeMirror();
+      setSync('busy', '有未上传的改动，正在补传…');
+      return 'ok';
+    }
+
     hydrate(r.body.payload || {}, r.body.rev);
     apiOk = true;
     writeMirror();
@@ -941,6 +988,7 @@
 
   function scheduleSave() {
     setSync('busy', '同步中…');
+    markPending(true);      // 先记“有未上传改动”，推成功才清掉
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { saveTimer = null; flushSave(); }, 400);
   }
@@ -989,6 +1037,7 @@
     });
     if (r.status === 200 && r.body.ok) {
       cloudRev = r.body.rev;
+      markPending(false);
       setSync('ok', '已同步 ' + clockText());
       return false;
     }
@@ -1021,6 +1070,7 @@
     });
     if (r.status === 200) {
       cloudRev = r.body.rev;
+      markPending(false);
       setSync('ok', '已同步 ' + clockText(r.body.updatedAt || Date.now()));
       return false;
     }
@@ -3280,7 +3330,26 @@
     }
     renderSubjectClassSelects();
     renderAll();
+
+    if (pendingResync) {
+      pendingResync = false;
+      setSync('busy', '有未上传的改动，正在补传…');
+      toast('上次有改动没上传到云端，正在补传…');
+      setTimeout(() => flushSave(), 300);
+    }
   }
+
+  // 网络恢复 / 切到后台：把没推上去的改动补传，避免改动只留在本机
+  window.addEventListener('online', () => {
+    if (booted && apiOk && hasPending() && !inflightSave) flushSave();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && booted && apiOk && hasPending()) {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      flushSave();
+    }
+  });
 
   bindAuth();
   boot();
