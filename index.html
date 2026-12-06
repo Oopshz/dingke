@@ -87,6 +87,10 @@
   .tag.danger{background:#fee2e2;color:var(--danger)}
   .tag.dup{background:#fef3c7;color:var(--warn);font-weight:600}
   .tag.dup-group{background:#e0f2fe;color:#0369a1;font-weight:600}
+  .tag.doubt{background:#fee2e2;color:#b91c1c;font-weight:600}
+  tbody tr.row-doubt>td{background:#fffdf5}
+  tbody tr.row-doubt:hover>td{background:#fff7e0}
+  .btn.doubt-on{background:#fee2e2;border-color:#fca5a5;color:#b91c1c;font-weight:600}
 
   tr.dup-group-head td{
     background:#f8fafc;
@@ -304,6 +308,11 @@
         </label>
       </div>
 
+      <div class="form-row" style="margin-top:-4px">
+        <button type="button" class="btn sm" id="btn-doubt">标记为疑难记录</button>
+        <span class="tip" id="doubtTip">遇到说不清、需回头核对的记录（缺节次、姓名写法不确定等），点这里打个标记</span>
+      </div>
+
       <div class="hintline" id="dateHint">修改周次或周几会自动更新日期</div>
 
       <div class="link-hint hidden" id="linkHint"></div>
@@ -340,6 +349,7 @@
         <input id="filter-kw" placeholder="搜索顶课人 / 科目 / 班级 / 备注">
         <div class="spacer"></div>
         <button class="btn" id="btn-toggle-dup">显示重复</button>
+        <button class="btn" id="btn-doubt-filter">只看疑难</button>
         <button class="btn" id="btn-export-detail">导出 CSV</button>
       </div>
 
@@ -604,6 +614,10 @@
   let editingId = null;
   let pendingImport = null;
   let pendingBackup = null;
+
+  // 疑难标记：只加在记录上，不加到任课表；未标记的记录不写该字段（兼容旧数据）
+  let doubtMark = false;
+  let doubtOnly = false;
 
   // 字段归属：empty=用户没填过 / auto=系统填入 / manual=用户填过（自动逻辑一律不动）
   const fState = { covered: 'empty', subject: 'empty', cls: 'empty' };
@@ -1618,8 +1632,17 @@
     return [...set].filter(Boolean);
   }
 
+  function syncDoubtBtn() {
+    const btn = $('#btn-doubt');
+    if (!btn) return;
+    btn.classList.toggle('doubt-on', doubtMark);
+    btn.textContent = doubtMark ? '已标记疑难（点击取消）' : '标记为疑难记录';
+  }
+
   function resetForm() {
     editingId = null;
+    doubtMark = false;
+    syncDoubtBtn();
     fState.covered = 'empty';
     fState.subject = 'empty';
     fState.cls = 'empty';
@@ -1644,6 +1667,8 @@
 
   function resetFormAfterSave() {
     editingId = null;
+    doubtMark = false;
+    syncDoubtBtn();
     fState.covered = 'empty';
     fState.subject = 'empty';
     fState.cls = 'empty';
@@ -1781,6 +1806,7 @@
       note,
       createdAt: createdAt
     };
+    if (doubtMark) rec.doubt = 1;
 
     if (editingId) {
       const i = records.findIndex(r => r.id === editingId);
@@ -1807,6 +1833,8 @@
     const r = records.find(x => x.id === id);
     if (!r) return;
     editingId = id;
+    doubtMark = !!r.doubt;
+    syncDoubtBtn();
     fState.covered = 'manual';
     fState.subject = 'manual';
     fState.cls = 'manual';
@@ -1912,7 +1940,9 @@
 
   function rowHtml(r, withAction, extraClass) {
     const hd = Number(r.homeroomDays) || 0;
-    return '<tr' + (extraClass ? ' class="' + extraClass + '"' : '') + '>' +
+    const isDoubt = !!r.doubt;
+    const rowCls = [extraClass, isDoubt ? 'row-doubt' : ''].filter(Boolean).join(' ');
+    return '<tr' + (rowCls ? ' class="' + rowCls + '"' : '') + '>' +
       '<td>' + (r.week != null ? '<span class="tag">第' + r.week + '周</span>' : '<span class="tag gray">—</span>') + '</td>' +
       '<td>' + (r.date ? esc(r.date) : '<span class="tag gray">—</span>') + '</td>' +
       '<td>' + (r.weekday ? esc(r.weekday) : '<span class="tag gray">—</span>') + '</td>' +
@@ -1923,7 +1953,7 @@
       '<td>' + classCell(r.cls) + '</td>' +
       '<td>' + esc(r.covered) + '</td>' +
       '<td class="num">' + (hd > 0 ? '<span class="tag homeroom">' + hd + '</span>' : '<span class="tag gray">—</span>') + '</td>' +
-      '<td>' + esc(r.note || '') + '</td>' +
+      '<td>' + (isDoubt ? '<span class="tag doubt">疑难</span> ' : '') + esc(r.note || '') + '</td>' +
       (withAction ? '<td><div class="row-actions">' +
           '<button class="mini" data-edit="' + r.id + '">编辑</button>' +
           '<button class="mini del" data-del="' + r.id + '">删除</button>' +
@@ -1942,9 +1972,16 @@
     // ★ 姓名只匹配顶课人，不再匹配任课人；科目/班级/备注/日期仍可搜
     if (kw) list = list.filter(r =>
       (r.coverBy + r.subject + (r.cls || '') + (r.note || '') + (r.date || '')).includes(kw));
+    if (doubtOnly) list = list.filter(r => !!r.doubt);
 
     const body = $('#listBody');
     const summary = $('#dupSummary');
+
+    const doubtBtn = $('#btn-doubt-filter');
+    if (doubtBtn) {
+      doubtBtn.classList.toggle('primary', doubtOnly);
+      doubtBtn.textContent = doubtOnly ? '显示全部' : '只看疑难';
+    }
 
     if (dupMode) {
       const { groups, dupTotal } = findDuplicateGroups(list);
@@ -1990,13 +2027,14 @@
 
     body.innerHTML = list.length
       ? list.map(r => rowHtml(r, true)).join('')
-      : '<tr><td colspan="12"><div class="empty">暂无记录</div></td></tr>';
+      : '<tr><td colspan="12"><div class="empty">' + (doubtOnly ? '当前筛选范围内没有疑难记录' : '暂无记录') + '</div></td></tr>';
 
     const total = list.reduce((s, r) => s + (Number(r.count) || 0), 0);
     const hdTotal = list.reduce((s, r) => s + (Number(r.homeroomDays) || 0), 0);
     $('#listTip').textContent =
       '共 ' + list.length + ' 条记录，合计 ' + total + ' 节' +
-      (hdTotal > 0 ? '，班主任顶课合计 ' + hdTotal + ' 天' : '');
+      (hdTotal > 0 ? '，班主任顶课合计 ' + hdTotal + ' 天' : '') +
+      (doubtOnly ? '（只看疑难）' : '');
 
     const recent = recentByCreatedAt(5);
     $('#recentBody').innerHTML = recent.length
@@ -2156,10 +2194,11 @@
   function exportDetail() {
     const list = sortedRecords();
     if (!list.length) { toast('暂无数据可导出'); return; }
-    const rows = [['周次', '日期', '周几', '节次', '节数', '顶课人', '顶课科目', '顶课班级', '任课人', '班主任天数', '备注']];
+    const rows = [['周次', '日期', '周几', '节次', '节数', '顶课人', '顶课科目', '顶课班级', '任课人', '班主任天数', '备注', '疑难']];
     list.forEach(r => rows.push([
       r.week != null ? '第' + r.week + '周' : '', r.date || '', r.weekday || '', r.period || '', r.count,
-      r.coverBy, r.subject, r.cls || '', r.covered, Number(r.homeroomDays) || 0, r.note || ''
+      r.coverBy, r.subject, r.cls || '', r.covered, Number(r.homeroomDays) || 0, r.note || '',
+      r.doubt ? '是' : ''
     ]));
     download('顶课明细_' + toISO(new Date()) + '.csv', toCSV(rows), 'text/csv;charset=utf-8');
     toast('明细已导出');
@@ -2650,6 +2689,16 @@
     $('#btn-toggle-dup').addEventListener('click', () => {
       dupMode = !dupMode;
       renderList();
+    });
+
+    $('#btn-doubt-filter').addEventListener('click', () => {
+      doubtOnly = !doubtOnly;
+      renderList();
+    });
+
+    $('#btn-doubt').addEventListener('click', () => {
+      doubtMark = !doubtMark;
+      syncDoubtBtn();
     });
 
     $('#listBody').addEventListener('click', e => {
