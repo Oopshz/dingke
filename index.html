@@ -273,7 +273,7 @@
           </div>
         </label>
 
-        <label>被顶课人 <span class="optional" id="coveredHint"></span>
+        <label>任课人 <span class="optional" id="coveredHint"></span>
           <div class="fm-wrap">
             <input id="f-covered" placeholder="输入姓名">
             <div class="fm-list" id="fm-covered"></div>
@@ -311,7 +311,7 @@
           <thead>
             <tr>
               <th>周次</th><th>日期</th><th>周几</th><th>节次</th><th class="num">节数</th>
-              <th>顶课人</th><th>科目</th><th>班级</th><th>被顶课人</th>
+              <th>顶课人</th><th>科目</th><th>班级</th><th>任课人</th>
               <th class="num">班主任天数</th><th>备注</th>
             </tr>
           </thead>
@@ -339,7 +339,7 @@
           <thead>
             <tr>
               <th>周次</th><th>日期</th><th>周几</th><th>节次</th><th class="num">节数</th>
-              <th>顶课人</th><th>科目</th><th>班级</th><th>被顶课人</th>
+              <th>顶课人</th><th>科目</th><th>班级</th><th>任课人</th>
               <th class="num">班主任天数</th><th>备注</th><th>操作</th>
             </tr>
           </thead>
@@ -363,7 +363,7 @@
         <table>
           <thead>
             <tr>
-              <th>周次</th><th>顶课人</th><th>顶课科目</th><th>顶课班级</th><th>被顶课人</th>
+              <th>周次</th><th>顶课人</th><th>顶课科目</th><th>顶课班级</th><th>任课人</th>
               <th class="num">合计节数</th><th class="num">班主任天数</th>
             </tr>
           </thead>
@@ -469,7 +469,7 @@
     <div class="card">
       <h2><span class="dot"></span>教师姓名预设</h2>
       <div style="display:grid;grid-template-columns:1fr;gap:12px">
-        <label>每行一个教师姓名，录入顶课人/被顶课人时自动模糊匹配
+        <label>每行一个教师姓名，录入顶课人/任课人时自动模糊匹配
           <textarea id="s-teachers" spellcheck="false" style="min-height:150px"></textarea>
         </label>
       </div>
@@ -1332,7 +1332,7 @@
     return records.some(r => r.coverBy === name || r.covered === name);
   }
 
-  /* ====== 被顶课人候选 ====== */
+  /* ====== 任课人候选 ====== */
   function getCoveredCandidates(subject, cls) {
     const matched = findAssignments(cls, subject);
     if (matched.length) {
@@ -1410,7 +1410,7 @@
       if (others.length) {
         toast('已自动填充：' + top.name + '（同科还有：' + others.join('、') + '）');
       } else {
-        toast('已自动填充被顶课人：' + top.name);
+        toast('已自动填充任课人：' + top.name);
       }
     }
   }
@@ -1532,7 +1532,7 @@
 
     if (covered && lockedSubjects.length === 1) {
       $('#f-subject').value = lockedSubjects[0];
-      toast('已根据被顶课人自动填充科目：' + lockedSubjects[0]);
+      toast('已根据任课人自动填充科目：' + lockedSubjects[0]);
       lockedClasses = findClassesByTeacherSubject(covered, lockedSubjects[0]);
       renderSubjectClassSelects();
     }
@@ -1559,7 +1559,7 @@
 
     if (covered && subject && !$('#f-class').value && lockedClasses.length === 1) {
       $('#f-class').value = lockedClasses[0];
-      toast('已根据被顶课人和科目自动填充班级：' + lockedClasses[0]);
+      toast('已根据任课人和科目自动填充班级：' + lockedClasses[0]);
     }
 
     autoFillCovered();
@@ -1685,7 +1685,7 @@
     }
 
     if (!coverBy) { toast('请填写顶课人'); return; }
-    if (!covered) { toast('请填写被顶课人'); return; }
+    if (!covered) { toast('请填写任课人'); return; }
     if (!week && !finalDate) { toast('请至少填写周次或日期'); return; }
 
     const warns = [];
@@ -1731,7 +1731,7 @@
         const lines = sameList.slice(0, 3).map(r =>
           (r.date || '无日期') + ' 第' + (r.period || '?') + '节 ' + r.coverBy + ' 顶 ' + r.covered
         ).join('\n');
-        if (!confirm('检测到已有 ' + sameList.length + ' 条相同记录（日期/节次/顶课人/被顶课人/科目/班级均相同）：\n\n' +
+        if (!confirm('检测到已有 ' + sameList.length + ' 条相同记录（日期/节次/顶课人/任课人/科目/班级均相同）：\n\n' +
                      lines + (sameList.length > 3 ? '\n…' : '') +
                      '\n\n仍要保存吗？')) return;
       }
@@ -1910,7 +1910,7 @@
     let list = sortedRecords();
     if (week) list = list.filter(r => String(r.week) === week);
     if (cls) list = list.filter(r => r.cls === cls);
-    // ★ 姓名只匹配顶课人，不再匹配被顶课人；科目/班级/备注/日期仍可搜
+    // ★ 姓名只匹配顶课人，不再匹配任课人；科目/班级/备注/日期仍可搜
     if (kw) list = list.filter(r =>
       (r.coverBy + r.subject + (r.cls || '') + (r.note || '') + (r.date || '')).includes(kw));
 
@@ -1933,7 +1933,7 @@
       summary.classList.remove('hidden');
       summary.innerHTML =
         '共发现 <b>' + groups.length + '</b> 组重复，涉及 <b>' + dupTotal + '</b> 条记录' +
-        '（指纹：日期 + 节次 + 顶课人 + 被顶课人 + 科目 + 班级，不含备注）';
+        '（指纹：日期 + 节次 + 顶课人 + 任课人 + 科目 + 班级，不含备注）';
 
       let html = '';
       groups.forEach((g, gi) => {
@@ -2127,7 +2127,7 @@
   function exportDetail() {
     const list = sortedRecords();
     if (!list.length) { toast('暂无数据可导出'); return; }
-    const rows = [['周次', '日期', '周几', '节次', '节数', '顶课人', '顶课科目', '顶课班级', '被顶课人', '班主任天数', '备注']];
+    const rows = [['周次', '日期', '周几', '节次', '节数', '顶课人', '顶课科目', '顶课班级', '任课人', '班主任天数', '备注']];
     list.forEach(r => rows.push([
       r.week != null ? '第' + r.week + '周' : '', r.date || '', r.weekday || '', r.period || '', r.count,
       r.coverBy, r.subject, r.cls || '', r.covered, Number(r.homeroomDays) || 0, r.note || ''
@@ -2144,7 +2144,7 @@
     if (cls) list = list.filter(r => r.cls === cls);
     if (!list.length) { toast('暂无数据可导出'); return; }
 
-    const rows = [['周次', '顶课人', '顶课科目', '顶课班级', '被顶课人', '合计节数', '班主任天数']];
+    const rows = [['周次', '顶课人', '顶课科目', '顶课班级', '任课人', '合计节数', '班主任天数']];
     buildSummary(list).forEach(r => rows.push([
       r.week != null ? '第' + r.week + '周' : '', r.coverBy, r.subject, r.cls || '', r.covered,
       r.count, r.homeroomDays
