@@ -1196,15 +1196,16 @@
     function render(kw) {
       const cands = getCandidates();
       const scored = [];
-      cands.forEach(c => {
+      cands.forEach((c, i) => {
         const name = typeof c === 'string' ? c : (c && c.name ? c.name : '');
         const meta = typeof c === 'string' ? '' : (c && c.meta ? c.meta : '');
         const metaCls = typeof c === 'string' ? '' : (c && c.metaCls ? c.metaCls : '');
         if (!name) return;
         const s = fuzzyScore(name, kw);
-        if (s >= 0) scored.push({ name, meta, metaCls, score: s });
+        // order 保留候选原始顺序：无关键词时 score 全为 1，仍按候选顺序（默认教师置顶）
+        if (s >= 0) scored.push({ name, meta, metaCls, score: s, order: i });
       });
-      scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'zh'));
+      scored.sort((a, b) => b.score - a.score || a.order - b.order);
       items = scored.slice(0, 12);
 
       if (!items.length) {
@@ -1285,6 +1286,16 @@
     return settings.teachingAssignments.filter(a => a.cls === c && a.subject === s);
   }
 
+  function sortCandidates(list) {
+    return list.slice().sort((a, b) => {
+      if (!!a.primary !== !!b.primary) return a.primary ? -1 : 1;
+      const sa = (a.source === 'manual' ? 0 : 1);
+      const sb = (b.source === 'manual' ? 0 : 1);
+      if (sa !== sb) return sa - sb;
+      return String(a.teacher).localeCompare(String(b.teacher), 'zh');
+    });
+  }
+
   function sortAssignments(list) {
     return list.slice().sort((a, b) => {
       const sa = (a.source === 'manual' ? 0 : 1);
@@ -1345,7 +1356,8 @@
   function getCoveredCandidates(subject, cls) {
     const matched = findAssignments(cls, subject);
     if (matched.length) {
-      return sortAssignments(matched).map(a => ({ name: a.teacher, primary: a.primary }));
+      // 候选排序：默认(primary) 永远第一 → 手动来源 → 姓名
+      return sortCandidates(matched).map(a => ({ name: a.teacher, primary: !!a.primary }));
     }
     return [];
   }
@@ -1408,13 +1420,17 @@
     for (let pass = 0; pass < 3; pass++) {
       let changed = false;
 
-      // 方向 A：科目 + 班级 → 任课人（候选唯一才补）
+      // 方向 A：科目 + 班级 → 任课人（唯一候选，或候选里恰有一个默认）
       if (fState.covered !== 'manual') {
         const s = fVal('subject'), c = fVal('cls');
         if (s && c) {
-          const names = getCoveredCandidates(s, c).map(x => x.name);
+          const cands = getCoveredCandidates(s, c);
+          const names = cands.map(x => x.name);
+          const prims = cands.filter(x => x.primary);
           if (names.length === 1) {
             if (fSetAuto('covered', names[0])) changed = true;
+          } else if (prims.length === 1) {
+            if (fSetAuto('covered', prims[0].name)) changed = true;
           } else if (fReconcile('covered', names)) changed = true;
         } else if (fReconcile('covered', [])) changed = true;
       }
@@ -1457,6 +1473,14 @@
       return;
     }
     const names = cands.map(x => x.name);
+    const cur = fVal('covered');
+    const prims = cands.filter(x => x.primary);
+    if (fState.covered === 'auto' && prims.length === 1 && prims[0].name === cur) {
+      const others = names.filter(n => n !== cur);
+      hint.innerHTML = '<span class="tag auto">按任课表默认填入</span>' +
+        (others.length ? '<span class="tag gray" style="margin-left:6px">同科还有：' + esc(others.join('、')) + '</span>' : '');
+      return;
+    }
     hint.innerHTML = '<span class="tag gray">该班该科有 ' + names.length + ' 位：' + esc(names.join('、')) + '</span>';
   }
 
