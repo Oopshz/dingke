@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2563eb">
+<title>顶课记录查询</title>
+<style>
+  :root{
+    --pri:#2563eb; --ok:#16a34a; --danger:#b91c1c;
+    --bg:#f5f7fb; --card:#fff; --line:#e5e7eb; --text:#111827; --sub:#6b7280;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:20px 14px 40px;
+    font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--text); -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:720px;margin:0 auto}
+  header{text-align:center;margin-bottom:18px}
+  h1{margin:0 0 6px;font-size:20px;font-weight:600}
+  .sub{margin:0;color:var(--sub);font-size:13px;line-height:1.6}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:16px; margin-bottom:14px;
+  }
+  .search{display:flex;gap:10px;flex-wrap:wrap}
+  .search input{
+    flex:1; min-width:160px; padding:11px 13px; font-size:15px;
+    border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--text);
+  }
+  .search input:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  button{
+    padding:11px 20px; font-size:15px; border-radius:10px; border:1px solid transparent;
+    background:var(--pri); color:#fff; cursor:pointer; font-weight:500;
+  }
+  button:active{transform:translateY(1px)}
+  button[disabled]{opacity:.6;cursor:default}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{
+    padding:6px 12px;border-radius:999px;background:#eef2ff;color:var(--pri);
+    border:1px solid #dbe3ff;font-size:13px;cursor:pointer;
+  }
+  .chip:active{background:#e0e7ff}
+  .stats{display:flex;gap:10px;flex-wrap:wrap}
+  .stat{flex:1;min-width:120px;text-align:center;padding:10px 6px;background:#f8fafc;border-radius:10px}
+  .stat b{display:block;font-size:22px;font-weight:600;color:var(--pri)}
+  .stat span{font-size:12px;color:var(--sub)}
+  .who{margin:0 0 12px;font-size:14px;color:var(--sub)}
+  .who b{color:var(--text);font-size:16px}
+  .rec{border-top:1px solid var(--line);padding:12px 0}
+  .rec:first-of-type{border-top:0;padding-top:0}
+  .rec .line1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+  .rec .date{font-weight:600}
+  .rec .line2{margin-top:6px;font-size:13px;color:#374151;line-height:1.7}
+  .rec .line2 .k{color:var(--sub)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:500}
+  .tag.week{background:#eef2ff;color:var(--pri)}
+  .tag.hd{background:#fce7f3;color:#be185d}
+  .tag.doubt{background:#fee2e2;color:var(--danger);font-weight:600}
+  .tag.unspec{background:#f3f4f6;color:#6b7280}
+  .note{margin-top:6px;font-size:13px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 10px}
+  .state{padding:26px 10px;text-align:center;color:var(--sub);font-size:14px;line-height:1.8}
+  .state.err{color:var(--danger)}
+  .hidden{display:none!important}
+  footer{margin-top:22px;text-align:center;color:#9ca3af;font-size:12px;line-height:1.8}
+  @media (max-width:420px){
+    .search button{width:100%}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>顶课记录查询</h1>
+    <p class="sub">输入你的姓名，查看自己被顶过哪些课</p>
+  </header>
+
+  <div class="card search">
+    <input id="f-name" placeholder="输入姓名，如：张才" autocomplete="off" enterkeyhint="search">
+    <button id="btn-go">查询</button>
+  </div>
+
+  <div class="chips hidden" id="chips"></div>
+
+  <div class="card hidden" id="summaryCard">
+    <p class="who" id="who"></p>
+    <div class="stats">
+      <div class="stat"><b id="statCount">0</b><span>次被顶课</span></div>
+      <div class="stat"><b id="statLessons">0</b><span>合计节数</span></div>
+      <div class="stat"><b id="statHd">0</b><span>班主任天数</span></div>
+    </div>
+  </div>
+
+  <div class="card hidden" id="listCard"></div>
+
+  <div class="state" id="state">正在连接…</div>
+
+  <footer>
+    数据每次查询都来自云端最新记录<br>
+    查不到时，试试姓名的其他写法（如「张才」「张才老师」）
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var SB = {
+    url: 'https://aydmwglaiphxtqvbsiqb.supabase.co',
+    key: 'sb_publishable_ITWbi4JhqK7C7cIFu7rWwQ_2eVSBeKM'
+  };
+  var LS_NAME = 'dingke_guest_name';
+  var names = [];
+  var busy = false;
+
+  function $(s) { return document.querySelector(s); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function setState(text, isErr) {
+    var el = $('#state');
+    el.textContent = text || '';
+    el.className = 'state' + (isErr ? ' err' : '') + (text ? '' : ' hidden');
+  }
+
+  async function rpc(payload) {
+    var res = await fetch(SB.url + '/rest/v1/rpc/dingke_guest', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': SB.key,
+        'Authorization': 'Bearer ' + SB.key
+      },
+      body: JSON.stringify(payload)
+    });
+    var body = null;
+    try { body = await res.json(); } catch (e) { body = null; }
+    return { status: res.status, body: body || {} };
+  }
+
+  function fillChips(kw) {
+    var box = $('#chips');
+    if (!kw) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    var hit = names.filter(function (n) { return n.indexOf(kw) > -1 || kw.indexOf(n) > -1; }).slice(0, 8);
+    if (!hit.length || (hit.length === 1 && hit[0] === kw)) {
+      box.classList.add('hidden'); box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = '<div style="width:100%;font-size:12px;color:#6b7280;margin-bottom:2px">你可能要找：</div>' +
+      hit.map(function (n) { return '<span class="chip" data-name="' + esc(n) + '">' + esc(n) + '</span>'; }).join('');
+    box.classList.remove('hidden');
+  }
+
+  function render(payload) {
+    var name = payload.name;
+    var recs = payload.records || [];
+
+    var totalLessons = 0, totalHd = 0;
+    recs.forEach(function (r) {
+      totalLessons += Number(r.count) || 0;
+      totalHd += Number(r.homeroomDays) || 0;
+    });
+
+    $('#who').innerHTML = '<b>' + esc(name) + '</b> 的顶课记录';
+    $('#statCount').textContent = recs.length;
+    $('#statLessons').textContent = totalLessons;
+    $('#statHd').textContent = Math.round(totalHd * 10) / 10;
+    $('#summaryCard').classList.remove('hidden');
+
+    var card = $('#listCard');
+    if (!recs.length) {
+      card.innerHTML = '<div class="state">没有查到「' + esc(name) + '」的顶课记录。<br>可能是姓名写法不同，或确实没有被顶过课。</div>';
+      card.classList.remove('hidden');
+      setState('');
+      return;
+    }
+
+    card.innerHTML = recs.map(function (r) {
+      var dateTxt = r.date ? esc(r.date) : '日期未记录';
+      var head = [];
+      if (r.week != null && r.week !== '') head.push('<span class="tag week">第 ' + esc(r.week) + ' 周</span>');
+      if (r.weekday) head.push('<span>' + esc(r.weekday) + '</span>');
+      if (r.period) head.push('<span>' + esc(r.period) + ' 节次</span>');
+      head.push('<span>' + esc(r.count || 0) + ' 节</span>');
+      if (Number(r.homeroomDays) > 0) head.push('<span class="tag hd">班主任 ' + esc(r.homeroomDays) + ' 天</span>');
+      if (r.doubt) head.push('<span class="tag doubt">疑难</span>');
+
+      var subj = (!r.subject || r.subject === '未指定') ? '<span class="tag unspec">科目未指定</span>' : esc(r.subject);
+      var cls = (!r.cls || r.cls === '未指定') ? '<span class="tag unspec">班级未指定</span>' : esc(r.cls);
+
+      return '<div class="rec">' +
+        '<div class="line1"><span class="date">' + dateTxt + '</span>' + head.join(' ') + '</div>' +
+        '<div class="line2">' + cls + ' · ' + subj + '<br>' +
+          '<span class="k">顶课人：</span>' + esc(r.coverBy || '—') + '</div>' +
+        (r.note ? '<div class="note">' + esc(r.note) + '</div>' : '') +
+      '</div>';
+    }).join('');
+    card.classList.remove('hidden');
+    setState('');
+  }
+
+  async function query(name) {
+    name = String(name || '').trim();
+    if (!name || busy) return;
+    busy = true;
+    $('#btn-go').disabled = true;
+    setState('查询中…');
+    $('#summaryCard').classList.add('hidden');
+    $('#listCard').classList.add('hidden');
+
+    try {
+      var r = await rpc({ p_name: name });
+      if (r.status === 404 || /does not exist|Could not find the function/i.test(JSON.stringify(r.body))) {
+        setState('查询服务还没启用：请在 Supabase 里运行一次 supabase/guest.sql。', true);
+        return;
+      }
+      if (r.status !== 200 || r.body.ok !== true) {
+        setState('查询失败：' + ((r.body && (r.body.message || r.body.error)) || ('HTTP ' + r.status)), true);
+        return;
+      }
+      try { localStorage.setItem(LS_NAME, name); } catch (e) {}
+      render({ name: name, records: r.body.records || [] });
+    } catch (e) {
+      setState('网络异常，请检查网络后重试', true);
+    } finally {
+      busy = false;
+      $('#btn-go').disabled = false;
+    }
+  }
+
+  async function loadNames() {
+    try {
+      var r = await rpc({ p_name: '' });
+      if (r.status === 200 && r.body && r.body.ok) {
+        names = Array.isArray(r.body.names) ? r.body.names : [];
+        setState(names.length ? '' : '云端还没有记录');
+        return;
+      }
+      if (r.status === 404) {
+        setState('查询服务还没启用：请在 Supabase 里运行一次 supabase/guest.sql。', true);
+        return;
+      }
+      setState('连接云端失败，请稍后刷新重试', true);
+    } catch (e) {
+      setState('网络异常，请检查网络后刷新重试', true);
+    }
+  }
+
+  function bind() {
+    $('#btn-go').addEventListener('click', function () { query($('#f-name').value); });
+    $('#f-name').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') query($('#f-name').value);
+    });
+    $('#f-name').addEventListener('input', function () { fillChips($('#f-name').value.trim()); });
+    $('#chips').addEventListener('click', function (e) {
+      var chip = e.target.closest('.chip');
+      if (!chip) return;
+      $('#f-name').value = chip.dataset.name;
+      fillChips('');
+      query(chip.dataset.name);
+    });
+  }
+
+  bind();
+  loadNames();
+
+  try {
+    var last = localStorage.getItem(LS_NAME);
+    if (last) { $('#f-name').value = last; }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
