@@ -200,6 +200,15 @@
                color:#92400e;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:14px}
   .recover-bar.hidden{display:none!important}
   .recover-bar .spacer{flex:1}
+
+  /* 三字段一致性提示条 */
+  .link-hint{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;
+             background:#fffbeb;border:1px solid #fde68a;color:#92400e;
+             border-radius:10px;padding:8px 12px;font-size:12.5px;line-height:1.6}
+  .link-hint.hidden{display:none!important}
+  .link-hint .btn{padding:3px 10px;font-size:12px;white-space:nowrap}
+  .link-hint .lh-text{flex:1;min-width:180px}
+  .optgroup-rec{font-weight:600}
 </style>
 </head>
 <body>
@@ -296,6 +305,8 @@
       </div>
 
       <div class="hintline" id="dateHint">修改周次或周几会自动更新日期</div>
+
+      <div class="link-hint hidden" id="linkHint"></div>
 
       <div class="actions">
         <button type="submit" class="btn primary" id="btn-save">保存记录</button>
@@ -591,13 +602,11 @@
     autoMorning: true
   };
   let editingId = null;
-  let coveredAutoFilled = false;
   let pendingImport = null;
   let pendingBackup = null;
 
-  let lockedSubjects = [];
-  let lockedClasses = [];
-  let prevCoveredValue = '';
+  // 字段归属：empty=用户没填过 / auto=系统填入 / manual=用户填过（自动逻辑一律不动）
+  const fState = { covered: 'empty', subject: 'empty', cls: 'empty' };
 
   let dupMode = false;
 
@@ -1363,114 +1372,172 @@
     return linkedObjs.concat(rest.map(n => ({ name: n, meta: '', metaCls: '' })));
   }
 
+  /* ====== 三字段状态机 ======
+     铁律：自动逻辑只能写「空」或「自动」的字段，永不改动用户填过的值 */
+  function fEl(k) {
+    return k === 'covered' ? $('#f-covered') : k === 'subject' ? $('#f-subject') : $('#f-class');
+  }
+  function fVal(k) { return (fEl(k).value || '').trim(); }
+  function fMarkUser(k) { fState[k] = fVal(k) ? 'manual' : 'empty'; }
+
+  // 只在字段为「空」或「自动」时写入；手动值直接拒绝
+  function fSetAuto(k, v) {
+    if (fState[k] === 'manual') return false;
+    const el = fEl(k);
+    const cur = (el.value || '').trim();
+    const next = String(v == null ? '' : v).trim();
+    if (cur === next) {
+      if (!next) fState[k] = 'empty';
+      return false;
+    }
+    el.value = next;
+    fState[k] = next ? 'auto' : 'empty';
+    return true;
+  }
+
+  // 自动值只在仍属于候选集时保留，否则收回（避免切到别的组合后留下错的人）
+  function fReconcile(k, validList) {
+    if (fState[k] !== 'auto') return false;
+    const cur = fVal(k);
+    if (cur && validList.indexOf(cur) >= 0) return false;
+    return fSetAuto(k, '');
+  }
+
+  // 两个方向都跑，但都只「补空」；最多迭代 3 轮达到稳定
+  function syncForm() {
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = false;
+
+      // 方向 A：科目 + 班级 → 任课人（候选唯一才补）
+      if (fState.covered !== 'manual') {
+        const s = fVal('subject'), c = fVal('cls');
+        if (s && c) {
+          const names = getCoveredCandidates(s, c).map(x => x.name);
+          if (names.length === 1) {
+            if (fSetAuto('covered', names[0])) changed = true;
+          } else if (fReconcile('covered', names)) changed = true;
+        } else if (fReconcile('covered', [])) changed = true;
+      }
+
+      // 方向 B：任课人 → 科目 / 班级（候选唯一才补）
+      const cov = fVal('covered');
+      if (cov) {
+        if (fState.subject !== 'manual') {
+          const subs = findSubjectsByTeacher(cov);
+          if (subs.length === 1) {
+            if (fSetAuto('subject', subs[0])) changed = true;
+          } else if (fReconcile('subject', subs)) changed = true;
+        }
+        const s2 = fVal('subject');
+        if (fState.cls !== 'manual') {
+          const clsList = s2 ? findClassesByTeacherSubject(cov, s2) : findClassesByTeacher(cov);
+          if (clsList.length === 1) {
+            if (fSetAuto('cls', clsList[0])) changed = true;
+          } else if (fReconcile('cls', clsList)) changed = true;
+        }
+      }
+
+      if (!changed) break;
+    }
+  }
+
   function updateCoveredHint() {
     const hint = $('#coveredHint');
-    const subject = ($('#f-subject').value || '').trim();
-    const cls = ($('#f-class').value || '').trim();
-    if (!subject || !cls) { hint.textContent = ''; return; }
+    const s = fVal('subject'), c = fVal('cls');
+    if (!s || !c) { hint.innerHTML = ''; return; }
 
-    const cands = getCoveredCandidates(subject, cls);
-    const currentVal = ($('#f-covered').value || '').trim();
-
-    if (coveredAutoFilled && cands.length > 0) {
-      const others = cands.map(x => x.name).filter(n => n !== currentVal);
-      if (others.length) {
-        hint.innerHTML = '<span class="tag auto">已自动填充</span>' +
-          '<span class="tag gray" style="margin-left:6px">同科还有：' + others.map(esc).join('、') + '</span>';
-      } else {
-        hint.innerHTML = '<span class="tag auto">已自动填充</span>';
-      }
-    } else {
-      hint.textContent = '';
-    }
-  }
-
-  function autoFillCovered() {
-    const subject = ($('#f-subject').value || '').trim();
-    const cls = ($('#f-class').value || '').trim();
-    const input = $('#f-covered');
-
-    if (!subject || !cls) { updateCoveredHint(); return; }
-    if (input.value.trim() && !coveredAutoFilled) { updateCoveredHint(); return; }
-
-    const cands = getCoveredCandidates(subject, cls);
+    const cands = getCoveredCandidates(s, c);
     if (!cands.length) {
-      if (coveredAutoFilled) { input.value = ''; coveredAutoFilled = false; }
-      updateCoveredHint();
+      hint.innerHTML = '<span class="tag gray">该班该科在任课表中没有记录</span>';
+      return;
+    }
+    if (cands.length === 1) {
+      hint.innerHTML = (fState.covered === 'auto')
+        ? '<span class="tag auto">已自动填入唯一候选人</span>' : '';
+      return;
+    }
+    const names = cands.map(x => x.name);
+    hint.innerHTML = '<span class="tag gray">该班该科有 ' + names.length + ' 位：' + esc(names.join('、')) + '</span>';
+  }
+
+  // 三字段互相矛盾时给提示条，改不改由用户点按钮决定
+  function updateLinkHint() {
+    const el = $('#linkHint');
+    if (!el) return;
+    const cov = fVal('covered'), s = fVal('subject'), c = fVal('cls');
+    if (!cov || !s || !c) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+
+    const cands = getCoveredCandidates(s, c);
+    if (!cands.length || cands.some(x => x.name === cov)) {
+      el.classList.add('hidden'); el.innerHTML = '';
       return;
     }
 
-    const top = cands[0];
-    if (!input.value.trim() || coveredAutoFilled) {
-      input.value = top.name;
-      coveredAutoFilled = true;
-      prevCoveredValue = top.name;
-      updateCoveredHint();
-      const others = cands.slice(1).map(x => x.name);
-      if (others.length) {
-        toast('已自动填充：' + top.name + '（同科还有：' + others.join('、') + '）');
-      } else {
-        toast('已自动填充任课人：' + top.name);
-      }
+    const alt = cands[0];
+    el.innerHTML = '<span class="lh-text">⚠ <b>' + esc(cov) + '</b> 不在「' + esc(c) + ' · ' + esc(s) + '」的任课教师中</span>' +
+      '<button type="button" class="btn sm" id="linkSwitch">改为 ' + esc(alt.name) + '</button>';
+    el.classList.remove('hidden');
+
+    const btn = $('#linkSwitch');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        $('#f-covered').value = alt.name;
+        fState.covered = 'manual';
+        renderSubjectClassSelects();
+        updateCoveredHint();
+        updateLinkHint();
+      });
     }
   }
 
-  /* ====== 锁定与 select 选项重建 ====== */
-  function recalcLocks() {
-    const covered = ($('#f-covered').value || '').trim();
-    const subject = ($('#f-subject').value || '').trim();
-
-    if (!covered) {
-      lockedSubjects = [];
-      lockedClasses = [];
-      return;
-    }
-    lockedSubjects = findSubjectsByTeacher(covered);
-    if (subject) {
-      lockedClasses = findClassesByTeacherSubject(covered, subject);
-    } else {
-      lockedClasses = findClassesByTeacher(covered);
-    }
+  // 三个字段任意一个变化，都走这里
+  function handleFieldChange(k) {
+    fMarkUser(k);
+    syncForm();
+    renderSubjectClassSelects();
+    updateCoveredHint();
+    updateLinkHint();
   }
 
-  function subjectOptions() {
-    const covered = ($('#f-covered').value || '').trim();
-    if (!covered) {
-      return (settings.presetSubjects || []).filter(s => s !== UNSPEC_SUBJECT);
-    }
-    const list = findSubjectsByTeacher(covered);
-    if (list.length) return list;
-    return (settings.presetSubjects || []).filter(s => s !== UNSPEC_SUBJECT);
+  /* ====== select 选项重建 ====== */
+  function subjectOptionSets() {
+    const covered = fVal('covered');
+    const all = (settings.presetSubjects || []).filter(s => s !== UNSPEC_SUBJECT);
+    const rec = covered ? findSubjectsByTeacher(covered) : [];
+    return { all, rec };
   }
 
-  function classOptions() {
-    const covered = ($('#f-covered').value || '').trim();
-    const subject = ($('#f-subject').value || '').trim();
-
-    if (!covered) {
-      return (settings.presetClasses || []).filter(c => c !== UNSPEC_CLASS);
+  function classOptionSets() {
+    const covered = fVal('covered');
+    const subject = fVal('subject');
+    const all = (settings.presetClasses || []).filter(c => c !== UNSPEC_CLASS);
+    let rec = [];
+    if (covered) {
+      rec = subject ? findClassesByTeacherSubject(covered, subject) : findClassesByTeacher(covered);
     }
-
-    let list;
-    if (subject) {
-      list = findClassesByTeacherSubject(covered, subject);
-    } else {
-      list = findClassesByTeacher(covered);
-    }
-
-    if (list.length) return list;
-    return (settings.presetClasses || []).filter(c => c !== UNSPEC_CLASS);
+    return { all, rec };
   }
 
-  function rebuildSelect(selectEl, options, currentValue) {
-    const keep = currentValue && options.includes(currentValue) ? currentValue : '';
+  // 全量选项 + 推荐置顶分组；当前值即使不在列表里也保留并标注（不静默清空）
+  function buildOptionsHtml(all, rec, currentValue) {
+    const recSet = new Set(rec);
+    const rest = all.filter(v => !recSet.has(v));
+
     let html = '<option value="">（未指定）</option>';
-    options.forEach(v => {
-      html += '<option value="' + esc(v) + '"' + (v === keep ? ' selected' : '') + '>'
-            + esc(v) + '</option>';
-    });
-    selectEl.innerHTML = html;
-    return keep;
+    if (currentValue && !recSet.has(currentValue) && !all.includes(currentValue)) {
+      html += '<option value="' + esc(currentValue) + '">' + esc(currentValue) + '（不在列表中）</option>';
+    }
+    if (rec.length) {
+      html += '<optgroup label="该教师任教" class="optgroup-rec">';
+      rec.forEach(v => { html += '<option value="' + esc(v) + '">' + esc(v) + '</option>'; });
+      html += '</optgroup>';
+    }
+    if (rest.length) {
+      if (rec.length) html += '<optgroup label="其他">';
+      rest.forEach(v => { html += '<option value="' + esc(v) + '">' + esc(v) + '</option>'; });
+      if (rec.length) html += '</optgroup>';
+    }
+    return html;
   }
 
   function renderSubjectClassSelects() {
@@ -1480,90 +1547,24 @@
     const subjCur = subjSel.value;
     const clsCur = clsSel.value;
 
-    const subjOpts = subjectOptions();
-    rebuildSelect(subjSel, subjOpts, subjCur);
+    const ss = subjectOptionSets();
+    subjSel.innerHTML = buildOptionsHtml(ss.all, ss.rec, subjCur);
+    subjSel.value = subjCur || '';
 
-    const clsOpts = classOptions();
-    rebuildSelect(clsSel, clsOpts, clsCur);
+    const cs = classOptionSets();
+    clsSel.innerHTML = buildOptionsHtml(cs.all, cs.rec, clsCur);
+    clsSel.value = clsCur || '';
 
-    const covered = ($('#f-covered').value || '').trim();
+    const covered = fVal('covered');
     subjSel.title = covered
-      ? (subjOpts.length ? '该教师任教 ' + subjOpts.length + ' 个科目' : '任课表中未找到该教师')
+      ? (ss.rec.length ? '该教师任教 ' + ss.rec.length + ' 个科目（已置顶，其余仍可选）' : '任课表中未找到该教师的科目，仍可自由选择')
       : '全部科目';
     clsSel.title = covered
-      ? (clsOpts.length ? '对应 ' + clsOpts.length + ' 个班级' : '任课表中未找到对应班级')
+      ? (cs.rec.length ? '该教师对应 ' + cs.rec.length + ' 个班级（已置顶，其余仍可选）' : '任课表中未找到对应班级，仍可自由选择')
       : '全部班级';
   }
 
-  function onCoveredConfirmedChanged() {
-    const covered = ($('#f-covered').value || '').trim();
-    if (covered === prevCoveredValue) return;
-    if (covered && !isKnownTeacher(covered)) return;
-
-    const oldCovered = prevCoveredValue;
-    prevCoveredValue = covered;
-
-    const curSubject = ($('#f-subject').value || '').trim();
-    const curClass = ($('#f-class').value || '').trim();
-
-    let sameGroup = false;
-    if (oldCovered && covered && curSubject && curClass) {
-      const group = getCoveredCandidates(curSubject, curClass).map(x => x.name);
-      if (group.includes(oldCovered) && group.includes(covered)) {
-        sameGroup = true;
-      }
-    }
-
-    if (sameGroup) {
-      coveredAutoFilled = false;
-      updateCoveredHint();
-      recalcLocks();
-      renderSubjectClassSelects();
-      return;
-    }
-
-    $('#f-subject').value = '';
-    $('#f-class').value = '';
-    coveredAutoFilled = false;
-    updateCoveredHint();
-
-    recalcLocks();
-    renderSubjectClassSelects();
-
-    if (covered && lockedSubjects.length === 1) {
-      $('#f-subject').value = lockedSubjects[0];
-      toast('已根据任课人自动填充科目：' + lockedSubjects[0]);
-      lockedClasses = findClassesByTeacherSubject(covered, lockedSubjects[0]);
-      renderSubjectClassSelects();
-    }
-
-    if (covered && lockedClasses.length === 1 && !$('#f-class').value) {
-      $('#f-class').value = lockedClasses[0];
-      toast('已自动填充班级：' + lockedClasses[0]);
-    }
-  }
-
-  function onSubjectChanged() {
-    const covered = ($('#f-covered').value || '').trim();
-    const subject = ($('#f-subject').value || '').trim();
-
-    if (covered && subject) {
-      lockedClasses = findClassesByTeacherSubject(covered, subject);
-    } else if (covered) {
-      lockedClasses = findClassesByTeacher(covered);
-    } else {
-      lockedClasses = [];
-    }
-
-    renderSubjectClassSelects();
-
-    if (covered && subject && !$('#f-class').value && lockedClasses.length === 1) {
-      $('#f-class').value = lockedClasses[0];
-      toast('已根据任课人和科目自动填充班级：' + lockedClasses[0]);
-    }
-
-    autoFillCovered();
-  }
+  /* 旧的 onCoveredConfirmedChanged / onSubjectChanged 已统一并入 handleFieldChange（见上） */
 
   function upsertAssignment(cls, subject, teacher) {
     const c = String(cls || '').trim();
@@ -1595,10 +1596,9 @@
 
   function resetForm() {
     editingId = null;
-    coveredAutoFilled = false;
-    lockedSubjects = [];
-    lockedClasses = [];
-    prevCoveredValue = '';
+    fState.covered = 'empty';
+    fState.subject = 'empty';
+    fState.cls = 'empty';
     $('#f-period').value = '';
     $('#f-count').value = 1;
     $('#f-homeroomDays').value = 0;
@@ -1614,14 +1614,15 @@
     $('#formTip').textContent = '科目、班级可留空（存为“未指定”）';
     dateToWeekFields();
     renderSubjectClassSelects();
+    updateCoveredHint();
+    updateLinkHint();
   }
 
   function resetFormAfterSave() {
     editingId = null;
-    coveredAutoFilled = false;
-    lockedSubjects = [];
-    lockedClasses = [];
-    prevCoveredValue = '';
+    fState.covered = 'empty';
+    fState.subject = 'empty';
+    fState.cls = 'empty';
 
     const keepClass = $('#f-class').value;
 
@@ -1639,13 +1640,12 @@
     $('#formTip').textContent = '科目、班级可留空（存为“未指定”）';
 
     const clsSel = $('#f-class');
-    clsSel.value = keepClass;
     renderSubjectClassSelects();
+    clsSel.value = keepClass || '';
+    fState.cls = clsSel.value ? 'manual' : 'empty';
 
-    if (keepClass && !clsSel.value) {
-      const hasOpt = [...clsSel.options].some(o => o.value === keepClass);
-      if (hasOpt) clsSel.value = keepClass;
-    }
+    updateCoveredHint();
+    updateLinkHint();
   }
 
   function handleSubmit(e) {
@@ -1783,7 +1783,9 @@
     const r = records.find(x => x.id === id);
     if (!r) return;
     editingId = id;
-    coveredAutoFilled = false;
+    fState.covered = 'manual';
+    fState.subject = 'manual';
+    fState.cls = 'manual';
 
     $('#f-date').value = r.date || '';
     $('#f-period').value = r.period || '';
@@ -1807,16 +1809,19 @@
     }
     $('#dateHint').textContent = r.date ? ('当前日期：' + r.date) : '日期为空（周几缺省）';
 
-    prevCoveredValue = r.covered;
-    recalcLocks();
-
     renderSubjectClassSelects();
     const realSubject = (r.subject === UNSPEC_SUBJECT ? '' : (r.subject || ''));
     const realClass = (r.cls === UNSPEC_CLASS ? '' : (r.cls || ''));
     $('#f-subject').value = realSubject;
-    recalcLocks();
     renderSubjectClassSelects();
     $('#f-class').value = realClass;
+
+    // 既有记录的值视为用户手动值，自动逻辑不得改动
+    fState.covered = ($('#f-covered').value || '').trim() ? 'manual' : 'empty';
+    fState.subject = realSubject ? 'manual' : 'empty';
+    fState.cls = realClass ? 'manual' : 'empty';
+    updateCoveredHint();
+    updateLinkHint();
 
     switchTab('entry');
     $('#f-period').focus();
@@ -2593,22 +2598,18 @@
     });
 
     $('#f-covered').addEventListener('input', () => {
-      coveredAutoFilled = false;
+      fMarkUser('covered');
       updateCoveredHint();
     });
-    $('#f-covered').addEventListener('change', () => {
-      onCoveredConfirmedChanged();
-    });
+    $('#f-covered').addEventListener('change', () => handleFieldChange('covered'));
 
-    $('#f-subject').addEventListener('change', onSubjectChanged);
-    $('#f-class').addEventListener('change', autoFillCovered);
+    $('#f-subject').addEventListener('change', () => handleFieldChange('subject'));
+    $('#f-class').addEventListener('change', () => handleFieldChange('cls'));
 
     setupFuzzy('f-coverBy', 'fm-coverBy', teacherCandidates);
 
     setupFuzzy('f-covered', 'fm-covered', coveredCandidates, () => {
-      coveredAutoFilled = false;
-      updateCoveredHint();
-      onCoveredConfirmedChanged();
+      handleFieldChange('covered');
     }, {
       focusAllWhenMultiple: () => {
         const subject = ($('#f-subject').value || '').trim();
