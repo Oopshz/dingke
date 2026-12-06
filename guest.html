@@ -73,7 +73,7 @@
 <div class="wrap">
   <header>
     <h1>顶课记录查询</h1>
-    <p class="sub">输入你的姓名，查看自己被顶过哪些课</p>
+    <p class="sub">输入你的姓名，查看你帮别人顶过哪些课</p>
   </header>
 
   <div class="card search">
@@ -86,9 +86,9 @@
   <div class="card hidden" id="summaryCard">
     <p class="who" id="who"></p>
     <div class="stats">
-      <div class="stat"><b id="statCount">0</b><span>次被顶课</span></div>
+      <div class="stat"><b id="statCount">0</b><span>次顶课</span></div>
       <div class="stat"><b id="statLessons">0</b><span>合计节数</span></div>
-      <div class="stat"><b id="statHd">0</b><span>班主任天数</span></div>
+      <div class="stat"><b id="statCls">0</b><span>涉及班级</span></div>
     </div>
   </div>
 
@@ -98,7 +98,7 @@
 
   <footer>
     数据每次查询都来自云端最新记录<br>
-    查不到时，试试姓名的其他写法（如「张才」「张才老师」）
+    查不到时，确认姓名写法；这里查的是「你顶了别人的课」，不是「别人顶你的课」
   </footer>
 </div>
 
@@ -159,21 +159,21 @@
     var name = payload.name;
     var recs = payload.records || [];
 
-    var totalLessons = 0, totalHd = 0;
+    var totalLessons = 0, clsSet = {};
     recs.forEach(function (r) {
       totalLessons += Number(r.count) || 0;
-      totalHd += Number(r.homeroomDays) || 0;
+      if (r.cls && r.cls !== '未指定') clsSet[r.cls] = 1;
     });
 
-    $('#who').innerHTML = '<b>' + esc(name) + '</b> 的顶课记录';
+    $('#who').innerHTML = '<b>' + esc(name) + '</b> 帮别人顶过的课';
     $('#statCount').textContent = recs.length;
     $('#statLessons').textContent = totalLessons;
-    $('#statHd').textContent = Math.round(totalHd * 10) / 10;
+    $('#statCls').textContent = Object.keys(clsSet).length;
     $('#summaryCard').classList.remove('hidden');
 
     var card = $('#listCard');
     if (!recs.length) {
-      card.innerHTML = '<div class="state">没有查到「' + esc(name) + '」的顶课记录。<br>可能是姓名写法不同，或确实没有被顶过课。</div>';
+      card.innerHTML = '<div class="state">没有查到「' + esc(name) + '」顶课的记录。<br>可能只是姓名写法不同，或者你没有被安排代课。</div>';
       card.classList.remove('hidden');
       setState('');
       return;
@@ -186,7 +186,7 @@
       if (r.weekday) head.push('<span>' + esc(r.weekday) + '</span>');
       if (r.period) head.push('<span>' + esc(r.period) + ' 节次</span>');
       head.push('<span>' + esc(r.count || 0) + ' 节</span>');
-      if (Number(r.homeroomDays) > 0) head.push('<span class="tag hd">班主任 ' + esc(r.homeroomDays) + ' 天</span>');
+      if (Number(r.homeroomDays) > 0) head.push('<span class="tag hd">班主任课 ' + esc(r.homeroomDays) + ' 天</span>');
       if (r.doubt) head.push('<span class="tag doubt">疑难</span>');
 
       var subj = (!r.subject || r.subject === '未指定') ? '<span class="tag unspec">科目未指定</span>' : esc(r.subject);
@@ -195,7 +195,7 @@
       return '<div class="rec">' +
         '<div class="line1"><span class="date">' + dateTxt + '</span>' + head.join(' ') + '</div>' +
         '<div class="line2">' + cls + ' · ' + subj + '<br>' +
-          '<span class="k">顶课人：</span>' + esc(r.coverBy || '—') + '</div>' +
+          '<span class="k">被顶老师：</span>' + esc(r.covered || '—') + '</div>' +
         (r.note ? '<div class="note">' + esc(r.note) + '</div>' : '') +
       '</div>';
     }).join('');
