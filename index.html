@@ -1109,6 +1109,16 @@
       setSync('err', '数据表未创建');
       return false;
     }
+    // 服务端加固后的拒绝原因，给一句能看懂的话
+    const code = (r.body && r.body.error) || '';
+    if (code === 'payload too large') {
+      setSync('err', '数据超过 4MB，无法同步');
+      return false;
+    }
+    if (code === 'too many spaces' || code === 'space limit reached') {
+      setSync('err', '云端空间数已达上限');
+      return false;
+    }
     setSync('err', '保存失败');
     return false;
   }
