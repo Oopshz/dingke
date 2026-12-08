@@ -520,7 +520,8 @@
       </div>
       <p class="tip" style="margin:12px 0 0" id="storageTip">
         数据保存在云端服务器，手机、电脑输入同一口令即可看到同一份记录；本机浏览器同时留有一份缓存，断网也能查看。<br>
-        <b>导入 JSON 备份会清空当前全部数据，用备份整体替换</b>，请先导出当前数据再做恢复。
+        <b>导入 JSON 备份会清空当前全部数据，用备份整体替换</b>，请先导出当前数据再做恢复。<br>
+        修改访问口令：新口令需 8 位以上并同时包含字母和数字；更换后旧口令立即失效，其他设备需用新口令重新登录。
       </p>
     </div>
 
@@ -685,6 +686,7 @@
   let saveRetries = 0;
   let pendingRecover = null;
   let authMode = 'login';
+  let authNotice = '';         // 跨到登录页时显示的一句提示（如口令机制升级）
   let booted = false;
   let apiOk = false;
 
@@ -842,6 +844,38 @@
     return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
+  // 口令 → 数据空间 ID，改由服务端派生（盐不再写在页面里，无法离线爆破）。
+  // 返回 { space, legacy } 或 { error: 'locked' | 'net' | 'bad' }
+  async function authSpace(pw) {
+    let r;
+    try {
+      r = await sbRpc('dingke_auth', { p_pass: pw });
+    } catch (e) {
+      return { error: 'net' };
+    }
+    // 服务端函数还没建（前端已上线、SQL 未执行）→ 回退旧派生，保证不破窗
+    if (r.status === 404 || /PGRST202|does not exist/i.test(JSON.stringify(r.body || {}))) {
+      return { space: await deriveSpaceId(pw), legacy: true };
+    }
+    if (r.status !== 200) return { error: 'net' };
+    if (r.body && r.body.ok === false) {
+      if (r.body.locked) return { error: 'locked', retryAfter: r.body.retryAfter || 60 };
+      return { error: 'bad' };
+    }
+    return { space: r.body.space, legacy: false };
+  }
+
+  // 能力探测：服务端是否已支持新认证。空口令会立刻返回 bad pass，
+  // 不跑 KDF、不计一次失败，用来区分「云端是空空间」和「旧空间已作废」。
+  async function serverAuthReady() {
+    try {
+      const r = await sbRpc('dingke_auth', { p_pass: '' });
+      return r.status === 200;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function readSession() {
     try {
       const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
@@ -938,6 +972,13 @@
     }
 
     if (!r.body.found) {
+      // 口令机制升级后，旧 space 已作废。session 还在但云端查不到时，
+      // 不能当成“空空间”重建——否则本机 mirror 里的记录会被写回已作废的旧空间。
+      if (sess && await serverAuthReady()) {
+        clearSession();
+        authNotice = '访问口令机制已升级，请重新输入口令（口令本身没有变）';
+        return 'auth';
+      }
       // 空间为空：可能是首次使用，也可能是口令输错（已由输入环节拦截确认）
       hydrate({ records: [], settings: {} }, 0);
       apiOk = true;
@@ -3145,6 +3186,49 @@
   async function changePasswordSupabase() {
     const oldPw = prompt('请输入当前访问口令');
     if (oldPw == null) return;
+    const newPw = prompt('请输入新口令（至少 8 位，且要同时包含字母和数字）');
+    if (newPw == null) return;
+    const next = newPw.trim();
+    if (!/^(?=.*[A-Za-z])(?=.*[0-9]).{8,}$/.test(next)) {
+      toast('新口令至少 8 位，且要同时包含字母和数字');
+      return;
+    }
+    await flushSave();
+
+    let r;
+    try {
+      r = await sbRpc('dingke_change', {
+        p_old_space: space, p_old_pass: oldPw.trim(), p_new_pass: next
+      });
+    } catch (e) {
+      toast('网络异常');
+      return;
+    }
+    // 服务端函数还没建（前端已上线、SQL 未执行）→ 走旧逻辑，保证不破窗
+    if (r.status === 404 || /PGRST202|does not exist/i.test(JSON.stringify(r.body || {}))) {
+      return changePasswordSupabaseLegacy();
+    }
+    if (r.status !== 200 || !r.body.ok) {
+      const e = (r.body && r.body.error) || '';
+      toast(e === 'weak' ? '新口令太弱：至少 8 位，且要同时包含字母和数字'
+        : e === 'taken' ? '该口令已被占用，请换一个'
+        : e === 'wrong old pass' ? '当前口令不正确'
+        : e === 'same' ? '新旧口令相同'
+        : '切换失败，口令未修改');
+      return;
+    }
+    // 服务端原地换了主键：旧 space 当场失效，没有残留数据
+    space = r.body.space;
+    cloudRev = r.body.rev || cloudRev;
+    saveSession(space);
+    toast('口令已修改，其他设备请用新口令重新登录');
+  }
+
+  // 旧实现：仅在服务端认证函数尚未建立时使用（切片 A 已上线、切片 B 未执行）。
+  // 迁移稳定两周后可整个删除。
+  async function changePasswordSupabaseLegacy() {
+    const oldPw = prompt('请输入当前访问口令');
+    if (oldPw == null) return;
     const newPw = prompt('请输入新口令（至少 6 位，建议 8 位以上）');
     if (newPw == null) return;
     const next = newPw.trim();
@@ -3195,6 +3279,7 @@
     }
     $('#authInput').value = '';
     $('#authMsg').textContent = '';
+    if (authNotice) { $('#authMsg').textContent = authNotice; authNotice = ''; }
     mask.classList.remove('hidden');
     setTimeout(() => { try { $('#authInput').focus(); } catch (e) {} }, 60);
   }
@@ -3243,7 +3328,15 @@
     try {
       let sp;
       try {
-        sp = await deriveSpaceId(pw);
+        const a = await authSpace(pw);
+        if (a.error === 'locked') {
+          msg.textContent = '口令尝试过于频繁，请 ' +
+            Math.ceil((a.retryAfter || 60) / 60) + ' 分钟后再试';
+          return;
+        }
+        if (a.error === 'net') { msg.textContent = '网络异常，请检查网络后重试'; return; }
+        if (a.error) { msg.textContent = '口令校验失败'; return; }
+        sp = a.space;
       } catch (e) {
         msg.textContent = '请用 https 地址访问（或用 localhost）才能启用口令校验';
         return;
