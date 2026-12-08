@@ -528,8 +528,8 @@
     <div class="card">
       <h2><span class="dot"></span>老师查询入口（游客模式）</h2>
       <p class="tip" style="margin:0 0 10px">
-        把下面这个链接发到教师群，老师输入自己姓名就能看到「帮别人顶过哪些课」。<br>
-        <b>不需要口令，也看不到其他老师的记录，更不能修改任何数据。</b>
+        把下面这个链接发到教师群，老师输入查询码和自己姓名，就能看到「帮别人顶过哪些课」。<br>
+        <b>不需要访问口令，也看不到其他老师的记录，更不能修改任何数据。</b>
       </p>
       <div class="actions">
         <code id="guestUrl" style="flex:1;min-width:240px;background:#f6f8fc;border:1px solid #e5e7eb;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#334155;word-break:break-all;line-height:1.5"></code>
@@ -540,6 +540,15 @@
         <div class="qr-holder" id="guestQr"></div>
         <p class="qr-tip">扫码直接打开，可发群里或打印张贴</p>
       </div>
+      <div class="actions" style="margin-top:12px">
+        <code id="guestCode" style="flex:1;min-width:160px;background:#f6f8fc;border:1px solid #e5e7eb;border-radius:8px;padding:9px 11px;font-size:15px;letter-spacing:3px;font-weight:600;color:#334155">未设置</code>
+        <button class="btn" id="btn-gen-code">生成新查询码</button>
+        <button class="btn" id="btn-copy-code">复制查询码</button>
+      </div>
+      <p class="tip" style="margin:8px 0 0">
+        老师第一次打开要先输入这个查询码，之后本机会记住。
+        <b>换了新查询码，所有老师都需要重新输入一次。</b>
+      </p>
     </div>
   </section>
 </div>
@@ -2340,7 +2349,12 @@
       $('#panel-' + k).classList.toggle('hidden', k !== name);
     });
     if (name === 'summary') renderSummary();
-    if (name === 'setting') renderAssignments();
+    if (name === 'setting') {
+      renderAssignments();
+      // 查询码要等口令验证通过（space 有值）才读得到，bind() 执行时还没登录，
+      // 所以每次切到设置页再刷新一次
+      document.dispatchEvent(new Event('dk:setting'));
+    }
     renderList();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -3164,6 +3178,60 @@
     $('#btn-open-guest').addEventListener('click', () => {
       window.open(guestUrl, '_blank', 'noopener');
     });
+
+    // ---- 游客查询码：老师第一次打开要先输一次，之后本机记住 ----
+    let guestCode = '';
+    function paintCode(v) {
+      guestCode = v || '';
+      const el = $('#guestCode');
+      if (el) el.textContent = guestCode || '未设置';
+    }
+    async function loadGuestCode() {
+      try {
+        const r = await sbRpc('dingke_get_guest_code', { p_space: space });
+        if (r.status === 200 && r.body && r.body.ok) paintCode(r.body.code);
+      } catch (e) {}
+    }
+    async function genGuestCode() {
+      // 6 位数字：老师要在手机上输入，字母数字混排容易错；有按 IP 节流兜着，6 位够用
+      let v;
+      try {
+        const buf = new Uint32Array(1);
+        crypto.getRandomValues(buf);
+        v = String(buf[0] % 900000 + 100000);
+      } catch (e) {
+        v = String(Math.floor(Math.random() * 900000) + 100000);
+      }
+      const btn = $('#btn-gen-code');
+      if (btn) btn.disabled = true;
+      try {
+        const r = await sbRpc('dingke_set_guest_code', { p_space: space, p_code: v });
+        if (r.status === 404) { toast('服务端还没启用查询码：请先在 Supabase 执行 supabase/auth.sql'); return; }
+        if (!(r.status === 200 && r.body && r.body.ok)) {
+          toast('生成失败：' + ((r.body && r.body.error) || ('HTTP ' + r.status)));
+          return;
+        }
+        paintCode(v);
+        toast('查询码已更新，记得重新发到教师群');
+      } catch (e) {
+        toast('网络异常，查询码未更新');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+    if (backend === 'supabase' && $('#btn-gen-code')) {
+      $('#btn-gen-code').addEventListener('click', () => {
+        if (guestCode && !confirm('换了新查询码，所有老师都要重新输入一次。继续吗？')) return;
+        genGuestCode();
+      });
+      $('#btn-copy-code').addEventListener('click', async () => {
+        if (!guestCode) { toast('还没有查询码，先点「生成新查询码」'); return; }
+        const ok = await copyText(guestCode);
+        toast(ok ? '查询码已复制' : '复制失败，请手动输入');
+      });
+      document.addEventListener('dk:setting', () => { if (space) loadGuestCode(); });
+      loadGuestCode();
+    }
   }
 
   async function changePasswordNode() {

@@ -76,7 +76,15 @@
     <p class="sub">输入你的姓名，查看你帮别人顶过哪些课</p>
   </header>
 
-  <div class="card search">
+  <div class="card hidden" id="codeCard">
+    <p class="who" style="margin-bottom:10px">请输入查询码（向教务索取，本机只需输入一次）</p>
+    <div class="search">
+      <input id="f-code" placeholder="查询码，如 482913" inputmode="numeric" maxlength="12" autocomplete="off">
+      <button id="btn-code">进入</button>
+    </div>
+  </div>
+
+  <div class="card search hidden" id="searchCard">
     <input id="f-name" placeholder="输入姓名，如：张才" autocomplete="off" enterkeyhint="search">
     <button id="btn-go">查询</button>
   </div>
@@ -111,8 +119,10 @@
     key: 'sb_publishable_ITWbi4JhqK7C7cIFu7rWwQ_2eVSBeKM'
   };
   var LS_NAME = 'dingke_guest_name';
+  var LS_CODE = 'dingke_guest_code';
   var names = [];
   var busy = false;
+  var code = '';
 
   function $(s) { return document.querySelector(s); }
   function esc(s) {
@@ -213,12 +223,14 @@
     $('#listCard').classList.add('hidden');
 
     try {
-      var r = await rpc({ p_name: name });
+      var r = await rpc({ p_name: name, p_code: code });
       if (r.status === 404 || /does not exist|Could not find the function/i.test(JSON.stringify(r.body))) {
         setState('查询服务还没启用：请在 Supabase 里运行一次 supabase/guest.sql。', true);
         return;
       }
       if (r.status !== 200 || r.body.ok !== true) {
+        var msg = codeProblem(r.body);
+        if (msg) { showCode(msg); return; }
         setState('查询失败：' + ((r.body && (r.body.message || r.body.error)) || ('HTTP ' + r.status)), true);
         return;
       }
@@ -232,25 +244,67 @@
     }
   }
 
+  function showCode(msg) {
+    code = '';
+    try { localStorage.removeItem(LS_CODE); } catch (e) {}
+    $('#codeCard').classList.remove('hidden');
+    $('#searchCard').classList.add('hidden');
+    $('#summaryCard').classList.add('hidden');
+    $('#listCard').classList.add('hidden');
+    setState(msg || '', !!msg);
+    try { $('#f-code').focus(); } catch (e) {}
+  }
+
+  // 把服务端的错误码翻成人话；返回空串表示不是查询码问题
+  function codeProblem(body) {
+    var e = (body && body.error) || '';
+    if (body && body.locked) {
+      return '查询码输错次数过多，请等 ' +
+        Math.ceil((body.retryAfter || 60) / 60) + ' 分钟再试';
+    }
+    if (e === 'code required') return '请输入查询码';
+    if (e === 'bad code') return (body && body.message) || '查询码不正确';
+    if (e === 'code not set') return (body && body.message) || '管理员还没有设置查询码';
+    return '';
+  }
+
   async function loadNames() {
+    if (!code) { showCode(''); return; }
+    setState('正在连接…');
     try {
-      var r = await rpc({ p_name: '' });
-      if (r.status === 200 && r.body && r.body.ok) {
-        names = Array.isArray(r.body.names) ? r.body.names : [];
-        setState(names.length ? '' : '云端还没有记录');
-        return;
-      }
+      var r = await rpc({ p_name: '', p_code: code });
       if (r.status === 404) {
-        setState('查询服务还没启用：请在 Supabase 里运行一次 supabase/guest.sql。', true);
+        showCode('查询服务还没启用：请在 Supabase 里运行一次 supabase/guest.sql。');
         return;
       }
-      setState('连接云端失败，请稍后刷新重试', true);
+      if (r.status !== 200 || !r.body || r.body.ok !== true) {
+        var msg = codeProblem(r.body);
+        if (msg) { showCode(msg); return; }
+        setState('连接云端失败，请稍后刷新重试', true);
+        return;
+      }
+      names = Array.isArray(r.body.names) ? r.body.names : [];
+      try { localStorage.setItem(LS_CODE, code); } catch (e) {}
+      $('#codeCard').classList.add('hidden');
+      $('#searchCard').classList.remove('hidden');
+      setState(names.length ? '' : '云端还没有记录');
     } catch (e) {
       setState('网络异常，请检查网络后刷新重试', true);
     }
   }
 
+  function submitCode() {
+    var v = String($('#f-code').value || '').trim();
+    if (!v) { setState('请输入查询码', true); return; }
+    code = v;
+    loadNames();
+  }
+
   function bind() {
+    $('#btn-code').addEventListener('click', submitCode);
+    $('#f-code').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') submitCode();
+    });
     $('#btn-go').addEventListener('click', function () { query($('#f-name').value); });
     $('#f-name').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') query($('#f-name').value);
@@ -266,12 +320,14 @@
   }
 
   bind();
-  loadNames();
 
   try {
+    code = localStorage.getItem(LS_CODE) || '';
     var last = localStorage.getItem(LS_NAME);
     if (last) { $('#f-name').value = last; }
   } catch (e) {}
+
+  loadNames();
 })();
 </script>
 </body>
