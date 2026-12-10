@@ -205,7 +205,7 @@
       return '<div class="rec">' +
         '<div class="line1"><span class="date">' + dateTxt + '</span>' + head.join(' ') + '</div>' +
         '<div class="line2">' + cls + ' · ' + subj + '<br>' +
-          '<span class="k">被顶老师：</span>' + esc(r.covered || '—') + '</div>' +
+          '<span class="k">任课老师：</span>' + esc(r.covered || '—') + '</div>' +
         (r.note ? '<div class="note">' + esc(r.note) + '</div>' : '') +
       '</div>';
     }).join('');
